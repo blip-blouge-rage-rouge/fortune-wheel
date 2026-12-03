@@ -1,10 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <circle cx="32" cy="32" r="30" fill="#140a26" stroke="#c084fc" stroke-width="3"/>
-  <path d="M32 32 L32 6 A26 26 0 0 1 54.5 19 Z" fill="#7b2ff7"/>
-  <path d="M32 32 L54.5 19 A26 26 0 0 1 54.5 45 Z" fill="#f107a3"/>
-  <path d="M32 32 L54.5 45 A26 26 0 0 1 32 58 Z" fill="#00b4d8"/>
-  <path d="M32 32 L32 58 A26 26 0 0 1 9.5 45 Z" fill="#00c48c"/>
-  <path d="M32 32 L9.5 45 A26 26 0 0 1 9.5 19 Z" fill="#ff9f1c"/>
-  <path d="M32 32 L9.5 19 A26 26 0 0 1 32 6 Z" fill="#ff3864"/>
-  <circle cx="32" cy="32" r="6" fill="#0b0614" stroke="#22d3ee" stroke-width="2.5"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="10" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="512" height="512" rx="110" fill="#0b0614"/>
+  <g transform="translate(256 272)">
+    <circle r="190" fill="#140a26" stroke="#c084fc" stroke-width="10" filter="url(#glow)"/>
+    <g>
+      <path d="M0 0 L0 -172 A172 172 0 0 1 121.6 -121.6 Z" fill="#7b2ff7"/>
+      <path d="M0 0 L121.6 -121.6 A172 172 0 0 1 172 0 Z" fill="#f107a3"/>
+      <path d="M0 0 L172 0 A172 172 0 0 1 121.6 121.6 Z" fill="#00b4d8"/>
+      <path d="M0 0 L121.6 121.6 A172 172 0 0 1 0 172 Z" fill="#00c48c"/>
+      <path d="M0 0 L0 172 A172 172 0 0 1 -121.6 121.6 Z" fill="#ff9f1c"/>
+      <path d="M0 0 L-121.6 121.6 A172 172 0 0 1 -172 0 Z" fill="#ff3864"/>
+      <path d="M0 0 L-172 0 A172 172 0 0 1 -121.6 -121.6 Z" fill="#4361ee"/>
+      <path d="M0 0 L-121.6 -121.6 A172 172 0 0 1 0 -172 Z" fill="#b5179e"/>
+    </g>
+    <g fill="#f5d0fe">
+      <circle cx="0" cy="-181" r="5"/><circle cx="128" cy="-128" r="5"/><circle cx="181" cy="0" r="5"/><circle cx="128" cy="128" r="5"/>
+      <circle cx="0" cy="181" r="5"/><circle cx="-128" cy="128" r="5"/><circle cx="-181" cy="0" r="5"/><circle cx="-128" cy="-128" r="5"/>
+    </g>
+    <circle r="40" fill="#0b0614" stroke="#22d3ee" stroke-width="9" filter="url(#glow)"/>
+    <circle r="13" fill="#c084fc"/>
+  </g>
+  <path d="M220 52 L292 52 L256 120 Z" fill="#ff2bd6" stroke="#ffffff" stroke-width="6" stroke-linejoin="round" filter="url(#glow)"/>
 </svg>

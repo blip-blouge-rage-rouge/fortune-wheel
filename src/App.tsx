@@ -7,7 +7,7 @@ import { SectorEditor } from './components/SectorEditor';
 import { HistoryList } from './components/HistoryList';
 import { planSpin } from './lib/spin';
 import { randomFloat, randomInt } from './lib/rng';
-import { FAST_SPIN_MS, planSeries, rankElimination, type MultiOrder, type Sector } from './lib/wheel';
+import { FAST_SPIN_MS, planSeries, rankElimination, turboTiming, type MultiOrder, type Sector } from './lib/wheel';
 import { getPalette, PALETTES, sectorColors } from './lib/palettes';
 import { musicStart, musicStop, musicWanted, playFanfare, setAudioLevels, unlockAudio } from './audio';
 import { Modal } from './components/Modal';
@@ -34,6 +34,12 @@ export default function App() {
   const [working, setWorking] = useState<Sector[] | null>(null);
   const [notice, setNotice] = useState('');
   const cancelled = useRef(false);
+  type Turbo = { spinMs: number; pauseMs: number } | null;
+  const turbo = useRef<Turbo>(null);
+  const fastLeftRef = useRef(0);
+  const [canTurbo, setCanTurbo] = useState(false);
+  /** Чи вже крутили колесо в цій сесії (для безпечного автооновлення). */
+  const touchedRef = useRef(false);
 
   const yesNo = useMemo<Sector[]>(() => [{ id: 'yes', label: t.yes, color: '#00c48c' }, { id: 'no', label: t.no, color: '#ff3864' }], [t]);
   const shown: Sector[] = working ?? (settings.mode === 'yesno' ? yesNo : sectors);
@@ -107,6 +113,8 @@ export default function App() {
     setError('');
     setNotice('');
     cancelled.current = false;
+    turbo.current = null;
+    touchedRef.current = true;
     setSpinning(true);
     const fullMs = settings.durationSec * 1000;
 
@@ -133,17 +141,22 @@ export default function App() {
       for (let i = 0; i < sp.animated; i++) {
         setWorking(pool);
         setSeriesInfo(order === 'last' ? t.eliminating(i + 1, sp.animated, pool.length) : t.series(i + 1, sp.animated));
-        await sleep(60); // дати колесу перемалюватися з новим набором
+        await sleep(turbo.current ? 16 : 60); // дати колесу перемалюватися з новим набором
         if (cancelled.current) return onCancelled();
         const target = randomInt(pool.length);
         const style = sp.styles[i]!;
-        const plan = planSpin({ startRotation: wheel.current!.rotation(), sectorCount: pool.length, targetIndex: target, durationMs: style === 'fast' ? Math.min(FAST_SPIN_MS, fullMs) : fullMs, style, rand: randomFloat });
+        const fastLeft = sp.styles.slice(i).filter((x) => x === 'fast').length;
+        fastLeftRef.current = fastLeft;
+        setCanTurbo(!turbo.current && fastLeft > 2);
+        // Темп фіксується в момент натискання «Прискорити», щоб усі решта проміжних обертань тривали однаково.
+        const tt = style === 'fast' ? (turbo.current as Turbo) : null;
+        const plan = planSpin({ startRotation: wheel.current!.rotation(), sectorCount: pool.length, targetIndex: target, durationMs: tt ? tt.spinMs : style === 'fast' ? Math.min(FAST_SPIN_MS, fullMs) : fullMs, style, rand: randomFloat });
         if ((await wheel.current!.spin(plan)) === 'cancelled') return onCancelled();
         const s = pool[target]!;
         picked.push(s);
         wheel.current!.highlight(target);
         if (liveLabel.current) liveLabel.current.textContent = order === 'last' ? t.out(s.label) : `${i + 1}. ${s.label}`;
-        await sleep(i === sp.animated - 1 ? 500 : 900);
+        await sleep(i === sp.animated - 1 ? 500 : tt ? tt.pauseMs : 900);
         if (cancelled.current) return onCancelled();
         if (i < sp.animated - 1 || order === 'last') pool = pool.filter((x) => x.id !== s.id);
       }
@@ -170,6 +183,7 @@ export default function App() {
       });
     } finally {
       setSpinning(false);
+      setCanTurbo(false);
       setSeriesInfo('');
     }
   }, [spinning, result, closeResult, settings, yesNo, t, celebrate, pushHistory, onCancelled]);
@@ -228,7 +242,7 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <h1 className="logo"><span className="logo-dot" aria-hidden="true" />{t.appName}</h1>
+        <h1 className="logo"><img className="logo-img" src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width={32} height={32} />{t.appName}</h1>
         <div className="topbar-actions">
           <button className="chip" onClick={() => setSettings({ sound: !settings.sound })} aria-pressed={settings.sound} aria-label={t.sound}>
             {settings.sound ? '🔊' : '🔇'}
@@ -250,6 +264,9 @@ export default function App() {
           {spinning
             ? <button className="spin-btn stop" onClick={emergencyStop}>■ {t.stop}</button>
             : <button className="spin-btn" onClick={() => void spin()}>{t.spin}</button>}
+          {canTurbo && spinning && (
+            <button className="link-btn" onClick={() => { turbo.current = turboTiming(fastLeftRef.current); setCanTurbo(false); }}>⏩ {t.turbo}</button>
+          )}
           <p className="hint">{spinning ? t.hintStop : t.hintKeys}</p>
           {notice && !spinning && <p className="notice" role="status">{notice}</p>}
           {error && <p className="error" role="alert">{error}</p>}
@@ -343,8 +360,12 @@ export default function App() {
         </aside>
       </main>
 
+      <footer className="app-footer">
+        {t.appName} v{__APP_VERSION__}{__APP_BUILD__ ? ` · ${__APP_BUILD__}` : ''}
+      </footer>
+
       <div className="sr-only" aria-live="assertive">{announce}</div>
-      <UpdateToast busy={spinning} />
+      <UpdateToast busy={spinning} touched={touchedRef.current || spinning || !!result} />
 
       {result && (
         <div className="result-backdrop" onClick={closeResult}>

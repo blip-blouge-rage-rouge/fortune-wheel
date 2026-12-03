@@ -2,10 +2,18 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import pkg from './package.json' with { type: 'json' };
+
+// Номер версії та коротший хеш коміту (у GitHub Actions) — показуються внизу сторінки.
+const build = (process.env.GITHUB_SHA ?? '').slice(0, 7);
 
 // Відносний base, щоб збірка працювала і на GitHub Pages (/fortune-wheel/), і локально.
 export default defineConfig({
   base: './',
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+    __APP_BUILD__: JSON.stringify(build),
+  },
   plugins: [
     react(),
     // ФВ-48: встановлення на головний екран і робота без мережі.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addWithLimit, clampWinners, labelLevel, MAX_SECTORS, parseList, planSeries, rankElimination, seriesStyles } from './wheel';
+import { addWithLimit, clampWinners, labelLevel, MAX_SECTORS, parseList, planSeries, rankElimination, seriesStyles, turboTiming, TURBO_TOTAL_MS } from './wheel';
 
 describe('введення секторів', () => {
   it('ФВ-02: кожен непорожній рядок — сектор', () => {
@@ -63,5 +63,18 @@ describe('серія «Кілька переможців» (ФВ-20, ред. 1.3
   it('«до останнього»: місця — у зворотному порядку вибування', () => {
     // вибули A, B, C; лишився D → 1 D, 2 C, 3 B, 4 A
     expect(rankElimination(['A', 'B', 'C'], 'D')).toEqual(['D', 'C', 'B', 'A']);
+  });
+});
+
+describe('«Прискорити»', () => {
+  it('97 проміжних обертань укладаються в кілька секунд', () => {
+    const { spinMs, pauseMs } = turboTiming(97);
+    expect(spinMs).toBeGreaterThanOrEqual(60);
+    expect(97 * (spinMs + pauseMs)).toBeLessThanOrEqual(8_000);
+  });
+  it('кілька проміжних — у межах TURBO_TOTAL_MS і не довші за 1,5 с кожне', () => {
+    const { spinMs, pauseMs } = turboTiming(3);
+    expect(spinMs).toBeLessThanOrEqual(1500);
+    expect(3 * (spinMs + pauseMs)).toBeLessThanOrEqual(TURBO_TOTAL_MS + 1);
   });
 });

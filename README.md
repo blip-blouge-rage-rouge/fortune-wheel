@@ -1,5 +1,7 @@
 # Колесо фортуни
 
+<img src="docs/logo.svg" width="120" alt="Логотип">
+
 Колесо фортуни для розіграшів, ігор і вечірок. Працює як Telegram Mini App (бот `@fortune_wheel_bot`) і як звичайний сайт, який можна встановити на телефон.
 
 **ТЗ:** [docs/tz.md](docs/tz.md) (стисле), повна версія — [docs/TZ_Koleso_fortuny_v1.3.docx](docs/TZ_Koleso_fortuny_v1.3.docx).

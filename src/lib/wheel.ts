@@ -85,6 +85,16 @@ export function rankElimination<T>(eliminated: readonly T[], champion: T): T[] {
   return [champion, ...eliminated.slice().reverse()];
 }
 
+/**
+ * «Прискорити»: усі проміжні (швидкі) обертання, що лишилися, вкладаються приблизно в TURBO_TOTAL_MS.
+ * Фінальні обертання з інтригою не прискорюються.
+ */
+export const TURBO_TOTAL_MS = 5000;
+export function turboTiming(remainingFast: number): { spinMs: number; pauseMs: number } {
+  const per = TURBO_TOTAL_MS / Math.max(1, remainingFast);
+  return { spinMs: Math.round(Math.max(60, Math.min(1500, per * 0.8))), pauseMs: Math.round(Math.max(20, Math.min(400, per * 0.2))) };
+}
+
 /** Тривалість проміжного обертання серії, мс. */
 export const FAST_SPIN_MS = 2500;
 

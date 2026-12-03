@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { useStore, type Mode } from './store';
+import { isFirstRun, useStore, type Mode } from './store';
 import { DICTS } from './i18n';
 import { WheelCanvas, type WheelHandle } from './components/WheelCanvas';
 import { SectorEditor } from './components/SectorEditor';
@@ -16,7 +16,7 @@ import { AppearanceCard } from './components/AppearanceCard';
 import { useAssets } from './assets';
 import { getBlob } from './lib/blobStore';
 import { getFont } from './lib/fonts';
-import { applyTelegramColors, initTelegram } from './telegram';
+import { applyTelegramColors, initTelegram, onTelegramLanguage } from './telegram';
 import { decodeShare, shareCodeFromHash, type SharePayload } from './lib/io';
 import { drawResultImage, shareOrDownload, toPng, type ImageKind } from './lib/resultImage';
 
@@ -92,7 +92,16 @@ export default function App() {
   }, [settings.background, settings.theme, bgUrl, font]);
 
   // Telegram Mini App (ФВ-44): готовність, розгортання на весь екран, кольори шапки.
-  useEffect(() => { void initTelegram(useStore.getState().settings.theme === 'dark' ? '#0b0614' : '#f6f3fc'); }, []);
+  useEffect(() => {
+    onTelegramLanguage((code) => {
+      const st = useStore.getState().settings;
+      // Мова з Telegram — лише при найпершому відкритті; потім діє вибір користувача в застосунку.
+      if (!isFirstRun || st.langChosen) return;
+      const lang = code.startsWith('en') ? 'en' : 'uk';
+      if (lang !== st.lang) useStore.getState().setSettings({ lang });
+    });
+    void initTelegram(useStore.getState().settings.theme === 'dark' ? '#0b0614' : '#f6f3fc');
+  }, []);
 
   // Гучність і режим музики (ФВ-16).
   useEffect(() => {
@@ -288,7 +297,7 @@ export default function App() {
           <button className="chip" onClick={() => setSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })} aria-label={t.theme}>
             {settings.theme === 'dark' ? '☾' : '☀'}
           </button>
-          <button className="chip" onClick={() => setSettings({ lang: settings.lang === 'uk' ? 'en' : 'uk' })} aria-label="Мова / Language">
+          <button className="chip" onClick={() => setSettings({ lang: settings.lang === 'uk' ? 'en' : 'uk', langChosen: true })} aria-label="Мова / Language">
             {settings.lang === 'uk' ? 'UA' : 'EN'}
           </button>
         </div>

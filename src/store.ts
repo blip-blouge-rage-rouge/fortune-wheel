@@ -14,6 +14,8 @@ export interface Background { kind: 'none' | 'color' | 'image'; color: string }
 export interface Settings {
   theme: ThemeName;
   lang: Lang;
+  /** Мову обрано вручну — тоді мова Telegram її не перекриває. */
+  langChosen: boolean;
   paletteId: string;
   mode: Mode;
   winners: number;
@@ -66,6 +68,9 @@ interface State {
   clearHistory: () => void;
 }
 
+/** Перший запуск на цьому пристрої (ще нічого не збережено) — лише тоді мову можна взяти з Telegram. */
+export const isFirstRun = (() => { try { return localStorage.getItem('fortune-wheel-v1') === null; } catch { return false; } })();
+
 const DEMO = ['Аня', 'Богдан', 'Василь', 'Галина', 'Дмитро', 'Олена', 'Тарас', 'Ярина'];
 const newId = () => randomId(6);
 
@@ -76,6 +81,7 @@ export const useStore = create<State>()(
       settings: {
         theme: 'dark',
         lang: detectLang(),
+        langChosen: false,
         paletteId: 'neon',
         mode: 'classic',
         winners: 3,

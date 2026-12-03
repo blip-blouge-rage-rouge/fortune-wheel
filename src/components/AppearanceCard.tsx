@@ -17,6 +17,16 @@ const POINTERS: { id: PointerShape; path: string }[] = [
 
 const MAX_SOUND_BYTES = 10 * 1024 * 1024;
 
+/**
+ * Смужки палітри одним фоном кнопки (без вкладених елементів):
+ * Safari на iPhone (і Telegram на iOS) не розтягує вкладені span у кнопці.
+ */
+function paletteStripes(colors: string[]): string {
+  const c = colors.slice(0, 5);
+  const step = 100 / c.length;
+  return `linear-gradient(90deg, ${c.map((col, i) => `${col} ${(i * step).toFixed(2)}% ${((i + 1) * step).toFixed(2)}%`).join(', ')})`;
+}
+
 /** Оформлення: палітра, шрифт, стрілка, лого, фон, власні звуки (ФВ-25–29, 51). */
 export function AppearanceCard({ disabled }: { disabled: boolean }) {
   const { settings, setSettings } = useStore();
@@ -69,9 +79,8 @@ export function AppearanceCard({ disabled }: { disabled: boolean }) {
         <div className="palettes">
           {PALETTES.map((p) => (
             <button key={p.id} className={`palette ${settings.paletteId === p.id ? 'on' : ''}`} onClick={() => setSettings({ paletteId: p.id })}
-              aria-pressed={settings.paletteId === p.id} aria-label={p.name[settings.lang]} title={p.name[settings.lang]}>
-              {p.colors.slice(0, 5).map((c) => <span key={c} style={{ background: c }} />)}
-            </button>
+              aria-pressed={settings.paletteId === p.id} aria-label={p.name[settings.lang]} title={p.name[settings.lang]}
+              style={{ background: paletteStripes(p.colors) }} />
           ))}
         </div>
       </div>
@@ -81,7 +90,7 @@ export function AppearanceCard({ disabled }: { disabled: boolean }) {
         <div className="font-grid">
           {FONTS.map((f) => (
             <button key={f.id} className={`font-tile ${settings.fontId === f.id ? 'on' : ''}`} aria-pressed={settings.fontId === f.id}
-              onClick={() => setSettings({ fontId: f.id })} style={{ fontFamily: f.family, fontWeight: f.weight, fontSize: `${Math.round(15 * f.scale)}px` }}>
+              onClick={() => setSettings({ fontId: f.id })} style={{ fontFamily: f.family, fontWeight: f.weight, fontSize: `${f.id === 'press-start' ? 9 : Math.round(15 * f.scale)}px` }}>
               <span>Їжак Ґава</span>
               <small>{f.id === 'system' ? t.fontSystem : f.name}</small>
             </button>

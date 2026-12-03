@@ -61,10 +61,27 @@ export async function initTelegram(bg: string): Promise<TgWebApp | null> {
   if (!tg) return null;
   tg.ready();
   tg.expand();
+  applyTelegramLanguage(tg.initDataUnsafe?.user?.language_code);
   // Щоб жест прокрутки під час обертання не згортав застосунок (Bot API 7.7+).
   if (tg.isVersionAtLeast?.('7.7')) tg.disableVerticalSwipes?.();
   applyTelegramColors(bg);
   return tg;
+}
+
+/**
+ * Мова з налаштувань Telegram (на iPhone браузер у Telegram часто повідомляє англійську).
+ * Застосовується, лише доки користувач сам не перемкнув мову.
+ */
+let langHandler: ((code: string) => void) | null = null;
+let pendingLang: string | undefined;
+export function onTelegramLanguage(fn: (code: string) => void): void {
+  langHandler = fn;
+  if (pendingLang) fn(pendingLang);
+}
+function applyTelegramLanguage(code: string | undefined): void {
+  if (!code) return;
+  pendingLang = code;
+  langHandler?.(code);
 }
 
 export function applyTelegramColors(bg: string): void {

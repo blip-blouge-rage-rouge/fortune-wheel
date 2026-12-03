@@ -80,7 +80,10 @@ export interface WheelFile {
   version: number;
   exportedAt: string;
   sectors: WheelFileSector[];
-  settings: { paletteId?: string; mode?: string; winners?: number; removeAfterWin?: boolean; durationSec?: number };
+  settings: {
+    paletteId?: string; mode?: string; winners?: number; removeAfterWin?: boolean; durationSec?: number;
+    multiOrder?: 'first' | 'last'; fontId?: string; pointer?: string; backgroundColor?: string;
+  };
 }
 
 export function makeWheelFile(sectors: readonly WheelFileSector[], settings: WheelFile['settings'], now = new Date()): WheelFile {
@@ -130,6 +133,10 @@ export function parseWheelFile(text: string): ParseResult<WheelFile> {
   if (typeof s.winners === 'number') settings.winners = Math.max(1, Math.min(MAX_SECTORS, Math.floor(s.winners)));
   if (typeof s.removeAfterWin === 'boolean') settings.removeAfterWin = s.removeAfterWin;
   if (typeof s.durationSec === 'number') settings.durationSec = Math.max(3, Math.min(20, Math.round(s.durationSec)));
+  if (s.multiOrder === 'first' || s.multiOrder === 'last') settings.multiOrder = s.multiOrder;
+  if (typeof s.fontId === 'string' && /^[a-z0-9-]{1,30}$/.test(s.fontId)) settings.fontId = s.fontId;
+  if (typeof s.pointer === 'string' && ['triangle', 'arrow', 'pin', 'needle', 'gem'].includes(s.pointer)) settings.pointer = s.pointer;
+  if (typeof s.backgroundColor === 'string' && HEX.test(s.backgroundColor)) settings.backgroundColor = s.backgroundColor;
   return { ok: true, value: { format: WHEEL_FORMAT, version: d.version, exportedAt: String(d.exportedAt ?? ''), sectors, settings } };
 }
 

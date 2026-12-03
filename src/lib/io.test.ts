@@ -55,6 +55,13 @@ describe('П-08: файл колеса', () => {
     expect(parseWheelFile(JSON.stringify({ ...file, version: 99 }))).toEqual({ ok: false, error: 'version' });
     expect(parseWheelFile(JSON.stringify({ ...file, sectors: [] }))).toEqual({ ok: false, error: 'empty' });
   });
+  it('переносить оформлення (шрифт, стрілку, колір фону) і відкидає невідоме', () => {
+    const f = makeWheelFile([{ label: 'a' }], { fontId: 'unbounded', pointer: 'gem', backgroundColor: '#112233', multiOrder: 'last' });
+    const r = parseWheelFile(JSON.stringify(f));
+    expect(r.ok && r.value.settings).toEqual({ fontId: 'unbounded', pointer: 'gem', backgroundColor: '#112233', multiOrder: 'last' });
+    const bad = parseWheelFile(JSON.stringify({ ...f, settings: { pointer: '<script>', backgroundColor: 'url(x)', fontId: '../../x' } }));
+    expect(bad.ok && bad.value.settings).toEqual({});
+  });
   it('очищає небезпечні значення', () => {
     const r = parseWheelFile(JSON.stringify({ ...file, sectors: [{ label: 'x', color: 'red;background:url(x)' }, { label: 'y'.repeat(99) }], settings: { durationSec: 999 } }));
     expect(r.ok && r.value.sectors[0]).toEqual({ label: 'x' });

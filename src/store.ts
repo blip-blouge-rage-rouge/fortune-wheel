@@ -7,6 +7,9 @@ import { detectLang, type Lang } from './i18n';
 
 export type Mode = 'classic' | 'yesno' | 'multi';
 export type MusicMode = 'off' | 'spin' | 'always';
+export type PointerShape = 'triangle' | 'arrow' | 'pin' | 'needle' | 'gem';
+export type SoundKind = 'music' | 'click' | 'fanfare';
+export interface Background { kind: 'none' | 'color' | 'image'; color: string }
 
 export interface Settings {
   theme: ThemeName;
@@ -23,6 +26,12 @@ export interface Settings {
   musicMode: MusicMode;
   musicVolume: number;
   sfxVolume: number;
+  /** Оформлення (ФВ-26–29, 51). Самі файли (лого, фон, звуки) — в IndexedDB. */
+  fontId: string;
+  pointer: PointerShape;
+  hasLogo: boolean;
+  background: Background;
+  customSounds: Partial<Record<SoundKind, string>>;
 }
 
 export interface HistoryEntry {
@@ -77,6 +86,11 @@ export const useStore = create<State>()(
         musicMode: 'spin',
         musicVolume: 0.5,
         sfxVolume: 0.8,
+        fontId: 'system',
+        pointer: 'triangle',
+        hasLogo: false,
+        background: { kind: 'none', color: '#1a0b2e' },
+        customSounds: {},
       },
       history: [],
       lastRemoved: [],

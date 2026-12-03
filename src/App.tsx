@@ -8,10 +8,14 @@ import { HistoryList } from './components/HistoryList';
 import { planSpin } from './lib/spin';
 import { randomFloat, randomInt } from './lib/rng';
 import { FAST_SPIN_MS, planSeries, rankElimination, turboTiming, type MultiOrder, type Sector } from './lib/wheel';
-import { getPalette, PALETTES, sectorColors } from './lib/palettes';
-import { musicStart, musicStop, musicWanted, playFanfare, setAudioLevels, unlockAudio } from './audio';
+import { getPalette, sectorColors } from './lib/palettes';
+import { musicStart, musicStop, musicWanted, playFanfare, setAudioLevels, setCustomSound, unlockAudio } from './audio';
 import { Modal } from './components/Modal';
 import { UpdateToast } from './components/UpdateToast';
+import { AppearanceCard } from './components/AppearanceCard';
+import { useAssets } from './assets';
+import { getBlob } from './lib/blobStore';
+import { getFont } from './lib/fonts';
 import { applyTelegramColors, initTelegram } from './telegram';
 import { decodeShare, shareCodeFromHash, type SharePayload } from './lib/io';
 import { drawResultImage, shareOrDownload, toPng, type ImageKind } from './lib/resultImage';
@@ -23,6 +27,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export default function App() {
   const { sectors, settings, lastRemoved, setSettings, removeWinners, undoRemove, pushHistory, replaceSectors } = useStore();
   const t = DICTS[settings.lang];
+  const { logo, bgUrl } = useAssets();
+  const font = getFont(settings.fontId);
   const wheel = useRef<WheelHandle>(null);
   const liveLabel = useRef<HTMLDivElement>(null);
   const [spinning, setSpinning] = useState(false);
@@ -54,6 +60,31 @@ export default function App() {
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg);
     applyTelegramColors(bg);
   }, [settings.theme, settings.lang]);
+
+  // Оформлення (ФВ-26, 27, 51): лого, фон і власні звуки підвантажуються з пристрою.
+  useEffect(() => {
+    void useAssets.getState().load();
+    const cs = useStore.getState().settings.customSounds;
+    (['music', 'click', 'fanfare'] as const).forEach((k) => {
+      if (cs[k]) void getBlob(`sound:${k}`).then(async (b) => { if (b) await setCustomSound(k, await b.arrayBuffer()); });
+    });
+  }, []);
+
+  // Фон сторінки й шрифт результату.
+  useEffect(() => {
+    const st = document.body.style;
+    const bg = settings.background;
+    const base = settings.theme === 'dark' ? '11,6,20' : '246,243,252';
+    if (bg.kind === 'image' && bgUrl) {
+      st.background = `linear-gradient(rgba(${base},0.62), rgba(${base},0.62)), url("${bgUrl}") center / cover fixed no-repeat`;
+    } else if (bg.kind === 'color') {
+      st.background = bg.color;
+    } else {
+      st.background = '';
+    }
+    document.documentElement.style.setProperty('--wheel-font', font.family);
+    document.documentElement.style.setProperty('--wheel-weight', String(font.weight));
+  }, [settings.background, settings.theme, bgUrl, font]);
 
   // Telegram Mini App (ФВ-44): готовність, розгортання на весь екран, кольори шапки.
   useEffect(() => { void initTelegram(useStore.getState().settings.theme === 'dark' ? '#0b0614' : '#f6f3fc'); }, []);
@@ -211,15 +242,17 @@ export default function App() {
     setImgBusy(true);
     try {
       const date = new Intl.DateTimeFormat(settings.lang === 'uk' ? 'uk-UA' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(result.at);
-      const img = drawResultImage({
+      const img = await drawResultImage({
         wheel: cv, theme: settings.theme, kind, appName: t.appName,
         kicker: result.labels.length > 1 ? (result.variant === 'last' ? t.standings : t.winners) : t.winner, winners: result.labels,
         firstPlace: t.place(1),
+        font, background: settings.background.kind === 'color' ? settings.background.color : undefined,
+        backgroundImage: settings.background.kind === 'image' && bgUrl ? bgUrl : undefined,
         footer: `${date} · ${t.spinId}: ${result.spinId} · ${t.localCheck}`,
       });
       await shareOrDownload(await toPng(img), `koleso-${result.spinId}-${kind}.png`, t.appName);
     } finally { setImgBusy(false); }
-  }, [result, settings.lang, settings.theme, t]);
+  }, [result, settings.lang, settings.theme, settings.background, bgUrl, font, t]);
 
   // Після закриття результату серії повертаємо колесо до основного списку.
   useEffect(() => { if (!result && !spinning) setWorking(null); }, [result, spinning]);
@@ -258,7 +291,7 @@ export default function App() {
 
       <main className="layout">
         <section className="stage" aria-label={t.appName}>
-          <WheelCanvas ref={wheel} labels={labels} colors={colors} theme={settings.theme} liveLabel={liveLabel} ariaLabel={`${t.appName}: ${labels.length}`} />
+          <WheelCanvas ref={wheel} labels={labels} colors={colors} theme={settings.theme} fontId={settings.fontId} pointer={settings.pointer} logo={logo} liveLabel={liveLabel} ariaLabel={`${t.appName}: ${labels.length}`} />
           <div className="live-label" ref={liveLabel} aria-hidden="true" />
           <div className="series-info" aria-hidden="true">{seriesInfo}</div>
           {spinning
@@ -342,19 +375,9 @@ export default function App() {
               <input type="range" min={0} max={1} step={0.05} value={settings.sfxVolume}
                 onChange={(e) => setSettings({ sfxVolume: Number(e.target.value) })} />
             </label>
-            <div className="field">
-              <span className="field-label">{t.palette}</span>
-              <div className="palettes">
-                {PALETTES.map((p) => (
-                  <button key={p.id} className={`palette ${settings.paletteId === p.id ? 'on' : ''}`} onClick={() => setSettings({ paletteId: p.id })}
-                    aria-pressed={settings.paletteId === p.id} aria-label={p.name[settings.lang]} title={p.name[settings.lang]}>
-                    {p.colors.slice(0, 5).map((c) => <span key={c} style={{ background: c }} />)}
-                  </button>
-                ))}
-              </div>
-            </div>
           </details>
 
+          <AppearanceCard disabled={spinning} />
           <SectorEditor disabled={spinning || settings.mode === 'yesno'} />
           <HistoryList />
         </aside>

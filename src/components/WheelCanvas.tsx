@@ -3,6 +3,8 @@ import { rotationAt, sectorAtRotation, stopRotationAt, STOP_MS, velocityAt, type
 import { labelLevel } from '../lib/wheel';
 import { textOn, type ThemeName } from '../lib/palettes';
 import { playClick } from '../audio';
+import { canvasFont, ensureFont, getFont } from '../lib/fonts';
+import type { PointerShape } from '../store';
 
 export type SpinOutcome = 'done' | 'cancelled';
 
@@ -23,7 +25,45 @@ interface Props {
   /** Елемент, у який під час обертання пишеться назва сектору під стрілкою (ФВ-49). */
   liveLabel: React.RefObject<HTMLElement | null>;
   ariaLabel: string;
+  fontId: string;
+  pointer: PointerShape;
+  /** Лого в центрі колеса (ФВ-26). Не обертається разом із колесом. */
+  logo: HTMLImageElement | null;
 }
+
+/** Контур вказівника заданої форми (ФВ-29). Вістря дивиться вниз, у колесо. */
+function pointerPath(g: CanvasRenderingContext2D, shape: PointerShape, cx: number, size: number) {
+  const s = size;
+  g.beginPath();
+  switch (shape) {
+    case 'arrow': {
+      const sw = s * 0.018, hw = s * 0.05;
+      g.moveTo(cx - sw, s * 0.005); g.lineTo(cx + sw, s * 0.005); g.lineTo(cx + sw, s * 0.07);
+      g.lineTo(cx + hw, s * 0.07); g.lineTo(cx, s * 0.135); g.lineTo(cx - hw, s * 0.07); g.lineTo(cx - sw, s * 0.07);
+      break;
+    }
+    case 'pin': {
+      const r = s * 0.042, cy = s * 0.055;
+      g.arc(cx, cy, r, Math.PI * 0.8, Math.PI * 0.2);
+      g.lineTo(cx, s * 0.135);
+      break;
+    }
+    case 'needle': {
+      const r = s * 0.026;
+      g.arc(cx, s * 0.035, r, Math.PI, 0);
+      g.lineTo(cx + s * 0.007, s * 0.035); g.lineTo(cx, s * 0.2); g.lineTo(cx - s * 0.007, s * 0.035); g.lineTo(cx - r, s * 0.035);
+      break;
+    }
+    case 'gem':
+      g.moveTo(cx, s * 0.005); g.lineTo(cx + s * 0.045, s * 0.055); g.lineTo(cx, s * 0.135); g.lineTo(cx - s * 0.045, s * 0.055);
+      break;
+    default:
+      g.moveTo(cx - s * 0.055, s * 0.02); g.lineTo(cx + s * 0.055, s * 0.02); g.lineTo(cx, s * 0.12);
+  }
+  g.closePath();
+}
+
+const HUB = 0.15, HUB_LOGO = 0.26;
 
 const TAU = Math.PI * 2;
 
@@ -42,7 +82,7 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number):
   return lo > 0 ? text.slice(0, lo) + '…' : '';
 }
 
-export const WheelCanvas = forwardRef<WheelHandle, Props>(function WheelCanvas({ labels, colors, theme, liveLabel, ariaLabel }, ref) {
+export const WheelCanvas = forwardRef<WheelHandle, Props>(function WheelCanvas({ labels, colors, theme, liveLabel, ariaLabel, fontId, pointer, logo }, ref) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wheelImg = useRef<HTMLCanvasElement | null>(null);
@@ -51,14 +91,15 @@ export const WheelCanvas = forwardRef<WheelHandle, Props>(function WheelCanvas({
   const hl = useRef<{ index: number; since: number } | null>(null);
   const raf = useRef(0);
   const stopReq = useRef(false);
-  const props = useRef({ labels, colors, theme });
-  props.current = { labels, colors, theme };
+  const props = useRef({ labels, colors, theme, fontId, pointer, logo });
+  props.current = { labels, colors, theme, fontId, pointer, logo };
 
   /** Малює нерухоме зображення колеса в офскрин-канву (один раз на зміну секторів/теми). */
   const renderWheel = useCallback(() => {
     const size = sizePx.current;
     if (!size) return;
-    const { labels: L, colors: C, theme: th } = props.current;
+    const { labels: L, colors: C, theme: th, fontId: fid, logo: lg } = props.current;
+    const F = getFont(fid);
     const T = THEME[th];
     const off = wheelImg.current ?? document.createElement('canvas');
     wheelImg.current = off;
@@ -94,12 +135,12 @@ export const WheelCanvas = forwardRef<WheelHandle, Props>(function WheelCanvas({
     // Підписи (ФВ-49).
     const level = labelLevel(n);
     if (level !== 'none' && n > 0) {
-      const inner = R * 0.2, outer = R * 0.9;
+      const inner = R * (lg ? HUB_LOGO + 0.05 : 0.2), outer = R * 0.9;
       const radial = outer - inner;
       const arcAt = Math.min(R * 0.62 * a, R * 0.9);
       // «Скорочений» рівень: дрібніший шрифт, текст обрізається по довжині радіуса.
       const font = Math.max(size * (level === 'short' ? 0.019 : 0.022), Math.min(size * 0.05, arcAt * 0.6));
-      g.font = `600 ${font}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+      g.font = canvasFont(F, font);
       g.textAlign = 'right'; g.textBaseline = 'middle';
       for (let i = 0; i < n; i++) {
         const mid = (i + 0.5) * a - Math.PI / 2;
@@ -120,13 +161,14 @@ export const WheelCanvas = forwardRef<WheelHandle, Props>(function WheelCanvas({
       }
     }
 
-    // Центр.
+    // Центр. З лого — більший і без точки: лого малюється поверх у draw(), нерухомо.
+    const hub = R * (lg ? HUB_LOGO : HUB);
     g.save();
-    g.beginPath(); g.arc(cx, cx, R * 0.15, 0, TAU);
+    g.beginPath(); g.arc(cx, cx, hub, 0, TAU);
     g.fillStyle = T.hub; g.shadowColor = T.hubStroke; g.shadowBlur = size * 0.03; g.fill();
     g.restore();
-    g.beginPath(); g.arc(cx, cx, R * 0.15, 0, TAU); g.lineWidth = Math.max(2, size * 0.007); g.strokeStyle = T.hubStroke; g.stroke();
-    g.beginPath(); g.arc(cx, cx, R * 0.05, 0, TAU); g.fillStyle = T.rimStroke; g.fill();
+    g.beginPath(); g.arc(cx, cx, hub, 0, TAU); g.lineWidth = Math.max(2, size * 0.007); g.strokeStyle = T.hubStroke; g.stroke();
+    if (!lg) { g.beginPath(); g.arc(cx, cx, R * 0.05, 0, TAU); g.fillStyle = T.rimStroke; g.fill(); }
   }, []);
 
   const draw = useCallback((now = performance.now()) => {
@@ -152,13 +194,26 @@ export const WheelCanvas = forwardRef<WheelHandle, Props>(function WheelCanvas({
     }
     g.restore();
 
-    // Вказівник угорі.
-    const pw = size * 0.055, top = size * 0.02, tip = size * 0.12;
+    // Лого в центрі (нерухоме, вписане в коло).
+    const lg = props.current.logo;
+    if (lg && lg.naturalWidth) {
+      const r = size * 0.44 * HUB_LOGO * 0.92;
+      const k = Math.max((2 * r) / lg.naturalWidth, (2 * r) / lg.naturalHeight);
+      const w = lg.naturalWidth * k, h = lg.naturalHeight * k;
+      g.save();
+      g.beginPath(); g.arc(cx, cx, r, 0, TAU); g.clip();
+      g.drawImage(lg, cx - w / 2, cx - h / 2, w, h);
+      g.restore();
+    }
+
+    // Вказівник угорі (ФВ-29).
+    const shape = props.current.pointer;
     g.save();
-    g.beginPath(); g.moveTo(cx - pw, top); g.lineTo(cx + pw, top); g.lineTo(cx, tip); g.closePath();
+    pointerPath(g, shape, cx, size);
     g.fillStyle = T.pointer; g.shadowColor = T.glow; g.shadowBlur = size * 0.03; g.fill();
     g.restore();
-    g.beginPath(); g.moveTo(cx - pw, top); g.lineTo(cx + pw, top); g.lineTo(cx, tip); g.closePath();
+    pointerPath(g, shape, cx, size);
+    g.lineJoin = 'round';
     g.lineWidth = Math.max(1.5, size * 0.004); g.strokeStyle = T.pointerStroke; g.stroke();
   }, []);
 
@@ -189,7 +244,14 @@ export const WheelCanvas = forwardRef<WheelHandle, Props>(function WheelCanvas({
   }, [renderWheel, draw]);
 
   // Перемальовування при зміні секторів чи теми.
-  const key = labels.join('\u0001') + '|' + colors.join(',') + '|' + theme;
+  const key = labels.join('\u0001') + '|' + colors.join(',') + '|' + theme + '|' + fontId + '|' + pointer + '|' + (logo?.src ?? '');
+
+  // Після завантаження шрифту колесо перемальовується вже ним.
+  useEffect(() => {
+    let alive = true;
+    void ensureFont(getFont(fontId)).then(() => { if (alive) { renderWheel(); draw(); } });
+    return () => { alive = false; };
+  }, [fontId, renderWheel, draw]);
   useEffect(() => {
     if (hl.current && hl.current.index >= labels.length) hl.current = null;
     renderWheel(); draw();

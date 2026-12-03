@@ -1,6 +1,6 @@
 {
   "name": "fortune-wheel",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "description": "Колесо фортуни: Telegram Mini App + PWA (@fortune_wheel_bot)",
   "type": "module",
@@ -12,6 +12,14 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@fontsource/caveat": "^5.3.0",
+    "@fontsource/comfortaa": "^5.3.0",
+    "@fontsource/montserrat": "^5.3.0",
+    "@fontsource/oswald": "^5.3.0",
+    "@fontsource/pacifico": "^5.3.0",
+    "@fontsource/press-start-2p": "^5.3.0",
+    "@fontsource/rubik": "^5.3.0",
+    "@fontsource/unbounded": "^5.3.0",
     "canvas-confetti": "^1.9.4",
     "lz-string": "^1.5.0",
     "papaparse": "^5.7.1",

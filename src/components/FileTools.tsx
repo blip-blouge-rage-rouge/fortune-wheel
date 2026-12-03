@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { useStore, type Mode } from '../store';
+import { useStore, type Mode, type PointerShape } from '../store';
 import { DICTS } from '../i18n';
 import { Modal } from './Modal';
 import { columnValues, guessColumn, guessHeader, makeWheelFile, parseWheelFile, shareUrl, tableFromCsv, normalizeTable, type Table, type WheelFile } from '../lib/io';
@@ -55,7 +55,9 @@ export function FileTools({ disabled }: { disabled: boolean }) {
   const exportFile = () => {
     const file = makeWheelFile(sectors, {
       paletteId: settings.paletteId, mode: settings.mode, winners: settings.winners,
-      removeAfterWin: settings.removeAfterWin, durationSec: settings.durationSec,
+      removeAfterWin: settings.removeAfterWin, durationSec: settings.durationSec, multiOrder: settings.multiOrder,
+      fontId: settings.fontId, pointer: settings.pointer,
+      ...(settings.background.kind === 'color' ? { backgroundColor: settings.background.color } : {}),
     });
     const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
     download(JSON.stringify(file, null, 2), `koleso-${stamp}.json`, 'application/json');
@@ -86,8 +88,13 @@ export function FileTools({ disabled }: { disabled: boolean }) {
             <button className="btn ghost" onClick={() => setDialog(null)}>{t.cancel}</button>
             <button className="btn" onClick={() => {
               replaceSectors(dialog.file.sectors);
-              const s = dialog.file.settings;
-              setSettings({ ...s, mode: (s.mode as Mode | undefined) ?? settings.mode });
+              const { backgroundColor, pointer, mode, ...s } = dialog.file.settings;
+              setSettings({
+                ...s,
+                mode: (mode as Mode | undefined) ?? settings.mode,
+                ...(pointer ? { pointer: pointer as PointerShape } : {}),
+                ...(backgroundColor ? { background: { kind: 'color' as const, color: backgroundColor } } : {}),
+              });
               setDialog(null);
             }}>{t.replaceAll}</button>
           </div>

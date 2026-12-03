@@ -1,5 +1,6 @@
 /** Зображення з результатом для допису (1080×1350) і сторіс (1080×1920) — ФВ-34. */
 import type { ThemeName } from './palettes';
+import { canvasFont, type FontDef } from './fonts';
 
 export type ImageKind = 'post' | 'story';
 
@@ -14,6 +15,11 @@ interface Opts {
   /** Підпис «1 місце» над переможцем (для серій). */
   firstPlace?: string;
   footer: string;
+  /** Шрифт колеса для імен (ФВ-28). */
+  font?: FontDef;
+  /** Власний фон: колір або зображення (ФВ-27). */
+  background?: string;
+  backgroundImage?: string;
 }
 
 /**
@@ -39,13 +45,16 @@ const COLORS = {
 
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
-function fitFont(g: CanvasRenderingContext2D, text: string, maxW: number, start: number, min: number, weight = 800): { size: number; text: string } {
+type FontFn = (px: number, weight?: number) => string;
+const defaultFont: FontFn = (px, weight = 800) => `${weight} ${px}px ${FONT}`;
+
+function fitFont(g: CanvasRenderingContext2D, text: string, maxW: number, start: number, min: number, weight = 800, ff: FontFn = defaultFont): { size: number; text: string } {
   let size = start;
   for (; size > min; size -= 2) {
-    g.font = `${weight} ${size}px ${FONT}`;
+    g.font = ff(size, weight);
     if (g.measureText(text).width <= maxW) return { size, text };
   }
-  g.font = `${weight} ${min}px ${FONT}`;
+  g.font = ff(min, weight);
   let t = text;
   while (t.length > 1 && g.measureText(t + '…').width > maxW) t = t.slice(0, -1);
   return { size: min, text: t === text ? t : t + '…' };
@@ -53,13 +62,27 @@ function fitFont(g: CanvasRenderingContext2D, text: string, maxW: number, start:
 
 const MEDAL = { 2: '#cbd5e1', 3: '#e0a36b' } as const;
 
-export function drawResultImage(o: Opts): HTMLCanvasElement {
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+}
+
+export async function drawResultImage(o: Opts): Promise<HTMLCanvasElement> {
   const W = 1080, H = o.kind === 'post' ? 1350 : 1920;
   const C = COLORS[o.theme];
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
   const g = cv.getContext('2d')!;
-  g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
+  g.fillStyle = o.background ?? C.bg; g.fillRect(0, 0, W, H);
+  if (o.backgroundImage) {
+    try {
+      const img = await loadImage(o.backgroundImage);
+      const k = Math.max(W / img.naturalWidth, H / img.naturalHeight);
+      g.drawImage(img, (W - img.naturalWidth * k) / 2, (H - img.naturalHeight * k) / 2, img.naturalWidth * k, img.naturalHeight * k);
+      g.fillStyle = o.theme === 'dark' ? 'rgba(11,6,20,0.62)' : 'rgba(246,243,252,0.62)';
+      g.fillRect(0, 0, W, H);
+    } catch { /* без фонового зображення */ }
+  }
+  const nameFont = (px: number, w?: number) => (o.font ? canvasFont(o.font, px, w && o.font.weight === 400 ? 400 : w) : `${w ?? 800} ${px}px ${FONT}`);
 
   const story = o.kind === 'story';
   const titleY = story ? 200 : 80;
@@ -94,8 +117,8 @@ export function drawResultImage(o: Opts): HTMLCanvasElement {
   g.save();
   g.fillStyle = C.text;
   if (o.theme === 'dark') { g.shadowColor = C.glow; g.shadowBlur = 28; }
-  const champ = fitFont(g, o.winners[0] ?? '', W - 120, multi ? 84 : (story ? 110 : 96), 40);
-  g.font = `800 ${champ.size}px ${FONT}`;
+  const champ = fitFont(g, o.winners[0] ?? '', W - 120, multi ? 84 : (story ? 110 : 96), 40, 800, nameFont);
+  g.font = nameFont(champ.size, 800);
   g.fillText(champ.text, W / 2, y + champ.size / 2);
   g.restore();
   y += (multi ? 84 : 110) + 26;
@@ -114,8 +137,8 @@ export function drawResultImage(o: Opts): HTMLCanvasElement {
       g.fillStyle = (MEDAL as Record<number, string>)[place] ?? C.kicker;
       g.fillText(num, x, cy);
       const numW = g.measureText('100.').width + font * 0.35;
-      const f = fitFont(g, name, colW - numW - 14, font, Math.max(14, font - 6), 600);
-      g.font = `600 ${f.size}px ${FONT}`;
+      const f = fitFont(g, name, colW - numW - 14, font, Math.max(14, font - 6), 600, nameFont);
+      g.font = nameFont(f.size, 600);
       g.fillStyle = C.text;
       g.fillText(f.text, x + numW, cy);
     });

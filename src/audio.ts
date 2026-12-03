@@ -26,6 +26,40 @@ let musicStartedAt = 0;
 
 const MUSIC_URL = `${import.meta.env.BASE_URL}audio/music.mp3`;
 
+/** Власні звуки замовника (ФВ-51): декодовані буфери, якщо задані. */
+const custom: { music?: AudioBuffer; click?: AudioBuffer; fanfare?: AudioBuffer } = {};
+
+/**
+ * Встановлює власний звук (або повертає стандартний, якщо data = null).
+ * Повертає false, якщо файл не вдалося декодувати.
+ */
+export async function setCustomSound(kind: 'music' | 'click' | 'fanfare', data: ArrayBuffer | null): Promise<boolean> {
+  const c = ensure();
+  if (!c) return false;
+  if (!data) {
+    delete custom[kind];
+  } else {
+    try { custom[kind] = await c.decodeAudioData(data); } catch { return false; }
+  }
+  if (kind === 'music') {
+    // Новий трек — з початку; якщо музика грала, перезапускаємо з новим.
+    musicBuffer = null; musicLoading = null; musicOffset = 0;
+    if (musicSource) { musicStop(300); setTimeout(() => void musicStart(), 320); }
+  }
+  return true;
+}
+
+function playBuffer(buf: AudioBuffer, gain = 1) {
+  const c = ensure();
+  if (!c || !sfxGain) return;
+  const src = c.createBufferSource();
+  const g = c.createGain();
+  g.gain.value = gain;
+  src.buffer = buf;
+  src.connect(g).connect(sfxGain);
+  src.start();
+}
+
 function ensure(): AudioContext | null {
   if (typeof window === 'undefined') return null;
   if (!ctx) {
@@ -69,6 +103,7 @@ export function playClick(): void {
   const now = c.currentTime;
   if (now - lastClick < 0.028) return; // не частіше ~35 разів на секунду
   lastClick = now;
+  if (custom.click) return playBuffer(custom.click, 0.8);
   const osc = c.createOscillator();
   const g = c.createGain();
   osc.type = 'square';
@@ -85,6 +120,7 @@ export function playClick(): void {
 export function playFanfare(): void {
   const c = ensure();
   if (!c || !sfxGain || volumes.muted) return;
+  if (custom.fanfare) return playBuffer(custom.fanfare);
   const now = c.currentTime;
   const notes = [523.25, 659.25, 783.99, 1046.5]; // C5 E5 G5 C6
   notes.forEach((f, i) => {
@@ -106,6 +142,7 @@ export function playFanfare(): void {
 }
 
 function loadMusic(c: AudioContext): Promise<AudioBuffer | null> {
+  if (custom.music) return Promise.resolve(custom.music);
   if (musicBuffer) return Promise.resolve(musicBuffer);
   musicLoading ??= fetch(MUSIC_URL)
     .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))

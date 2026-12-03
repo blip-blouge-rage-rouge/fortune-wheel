@@ -2,7 +2,7 @@
 
 Колесо фортуни для розіграшів, ігор і вечірок. Працює як Telegram Mini App (бот `@fortune_wheel_bot`) і як звичайний сайт, який можна встановити на телефон.
 
-**ТЗ:** [docs/tz.md](docs/tz.md) (стисле), повна версія — [docs/TZ_Koleso_fortuny_v1.1.docx](docs/TZ_Koleso_fortuny_v1.1.docx).
+**ТЗ:** [docs/tz.md](docs/tz.md) (стисле), повна версія — [docs/TZ_Koleso_fortuny_v1.2.docx](docs/TZ_Koleso_fortuny_v1.2.docx).
 **Прогрес:** [docs/progress.md](docs/progress.md) · **Зміни:** [CHANGELOG.md](CHANGELOG.md)
 
 ## Що вже вміє

@@ -27,6 +27,8 @@ export default function App() {
   const [error, setError] = useState('');
   // Під час серії колесо показує робочу копію секторів.
   const [working, setWorking] = useState<Sector[] | null>(null);
+  const [notice, setNotice] = useState('');
+  const cancelled = useRef(false);
 
   const yesNo = useMemo<Sector[]>(() => [{ id: 'yes', label: t.yes, color: '#00c48c' }, { id: 'no', label: t.no, color: '#ff3864' }], [t]);
   const shown: Sector[] = working ?? (settings.mode === 'yesno' ? yesNo : sectors);
@@ -56,6 +58,18 @@ export default function App() {
     setResult(null);
   }, [result, settings.removeAfterWin, removeWinners]);
 
+  /** Екстрена зупинка: результат не зараховується, нічого не видаляється й не пишеться в історію. */
+  const emergencyStop = useCallback(() => {
+    cancelled.current = true;
+    wheel.current?.stop();
+  }, []);
+
+  const onCancelled = useCallback(() => {
+    setWorking(null);
+    setNotice(t.stopped);
+    setAnnounce(t.stopped);
+  }, [t]);
+
   const spin = useCallback(async () => {
     if (spinning) return;
     unlockAudio();
@@ -63,6 +77,8 @@ export default function App() {
     const base = settings.mode === 'yesno' ? yesNo : useStore.getState().sectors;
     if (base.length < 2) { setError(t.needTwo); return; }
     setError('');
+    setNotice('');
+    cancelled.current = false;
     setSpinning(true);
     const fullMs = settings.durationSec * 1000;
 
@@ -70,7 +86,7 @@ export default function App() {
       if (settings.mode !== 'multi') {
         const target = randomInt(base.length);
         const plan = planSpin({ startRotation: wheel.current!.rotation(), sectorCount: base.length, targetIndex: target, durationMs: fullMs, style: 'intrigue', rand: randomFloat });
-        await wheel.current!.spin(plan);
+        if ((await wheel.current!.spin(plan)) === 'cancelled') return onCancelled();
         const win = base[target]!;
         wheel.current!.highlight(target);
         celebrate();
@@ -89,16 +105,18 @@ export default function App() {
         setWorking(pool);
         setSeriesInfo(t.series(i + 1, count));
         await sleep(60); // дати колесу перемалюватися з новим набором
+        if (cancelled.current) return onCancelled();
         const target = randomInt(pool.length);
         const style = styles[i]!;
         const plan = planSpin({ startRotation: wheel.current!.rotation(), sectorCount: pool.length, targetIndex: target, durationMs: style === 'fast' ? Math.min(FAST_SPIN_MS, fullMs) : fullMs, style, rand: randomFloat });
-        await wheel.current!.spin(plan);
+        if ((await wheel.current!.spin(plan)) === 'cancelled') return onCancelled();
         const win = pool[target]!;
         won.push(win);
         wheel.current!.highlight(target);
         if (liveLabel.current) liveLabel.current.textContent = win.label;
         if (i < count - 1) {
           await sleep(900);
+          if (cancelled.current) return onCancelled();
           pool = pool.filter((s) => s.id !== win.id);
         }
       }
@@ -110,7 +128,7 @@ export default function App() {
       setSpinning(false);
       setSeriesInfo('');
     }
-  }, [spinning, result, closeResult, settings, yesNo, t, celebrate, pushHistory]);
+  }, [spinning, result, closeResult, settings, yesNo, t, celebrate, pushHistory, onCancelled]);
 
   // Після закриття результату серії повертаємо колесо до основного списку.
   useEffect(() => { if (!result && !spinning) setWorking(null); }, [result, spinning]);
@@ -120,12 +138,13 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       const tag = (document.activeElement?.tagName ?? '').toLowerCase();
       const typing = ['input', 'textarea', 'select', 'button', 'summary'].includes(tag);
+      if (e.key === 'Escape' && spinning) { e.preventDefault(); emergencyStop(); return; }
       if (e.key === 'Escape' && result) { e.preventDefault(); closeResult(); return; }
       if ((e.key === ' ' || e.key === 'Enter') && !typing) { e.preventDefault(); void spin(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [spin, closeResult, result]);
+  }, [spin, closeResult, result, spinning, emergencyStop]);
 
   const undoLabel = lastRemoved.length === 1 ? t.undo(lastRemoved[0]!.sector.label) : t.undoMany(lastRemoved.length);
 
@@ -151,10 +170,11 @@ export default function App() {
           <WheelCanvas ref={wheel} labels={labels} colors={colors} theme={settings.theme} sound={settings.sound} liveLabel={liveLabel} ariaLabel={`${t.appName}: ${labels.length}`} />
           <div className="live-label" ref={liveLabel} aria-hidden="true" />
           <div className="series-info" aria-hidden="true">{seriesInfo}</div>
-          <button className="spin-btn" onClick={() => void spin()} disabled={spinning}>
-            {spinning ? t.spinning : t.spin}
-          </button>
-          <p className="hint">{t.hintKeys}</p>
+          {spinning
+            ? <button className="spin-btn stop" onClick={emergencyStop}>■ {t.stop}</button>
+            : <button className="spin-btn" onClick={() => void spin()}>{t.spin}</button>}
+          <p className="hint">{spinning ? t.hintStop : t.hintKeys}</p>
+          {notice && !spinning && <p className="notice" role="status">{notice}</p>}
           {error && <p className="error" role="alert">{error}</p>}
           {lastRemoved.length > 0 && !spinning && !result && (
             <button className="link-btn" onClick={undoRemove}>↺ {undoLabel}</button>

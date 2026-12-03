@@ -1,11 +1,15 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 'react';
-import { rotationAt, sectorAtRotation, type SpinPlan } from '../lib/spin';
+import { rotationAt, sectorAtRotation, stopRotationAt, STOP_MS, velocityAt, type SpinPlan } from '../lib/spin';
 import { labelLevel } from '../lib/wheel';
 import { textOn, type ThemeName } from '../lib/palettes';
 import { playClick } from '../audio';
 
+export type SpinOutcome = 'done' | 'cancelled';
+
 export interface WheelHandle {
-  spin: (plan: SpinPlan) => Promise<void>;
+  spin: (plan: SpinPlan) => Promise<SpinOutcome>;
+  /** Екстрена зупинка: колесо швидко гальмує, результат не зараховується. */
+  stop: () => void;
   highlight: (index: number | null) => void;
   rotation: () => number;
 }
@@ -45,6 +49,7 @@ export const WheelCanvas = forwardRef<WheelHandle, Props>(function WheelCanvas({
   const sizePx = useRef(0);
   const hl = useRef<{ index: number; since: number } | null>(null);
   const raf = useRef(0);
+  const stopReq = useRef(false);
   const props = useRef({ labels, colors, theme, sound });
   props.current = { labels, colors, theme, sound };
 
@@ -199,25 +204,41 @@ export const WheelCanvas = forwardRef<WheelHandle, Props>(function WheelCanvas({
       hl.current = index === null ? null : { index, since: performance.now() };
       if (index === null) draw(); else pulseLoop();
     },
+    stop: () => { stopReq.current = true; },
     spin: (plan) =>
-      new Promise<void>((resolve) => {
+      new Promise<SpinOutcome>((resolve) => {
         cancelAnimationFrame(raf.current);
         hl.current = null;
+        stopReq.current = false;
         const n = plan.sectorCount;
         let lastIdx = sectorAtRotation(plan.startRotation, n);
         const t0 = performance.now();
-        const step = (now: number) => {
-          const el = now - t0;
-          rot.current = rotationAt(plan, el);
+        let stopAt: { t: number; from: number; v: number } | null = null;
+        const tick = () => {
           const idx = sectorAtRotation(rot.current, n);
           if (idx !== lastIdx) {
             lastIdx = idx;
             if (props.current.sound) playClick();
             if (liveLabel.current) liveLabel.current.textContent = props.current.labels[idx] ?? '';
           }
-          draw(now);
+        };
+        const step = (now: number) => {
+          const el = now - t0;
+          if (stopReq.current && !stopAt) {
+            stopAt = { t: now, from: rot.current, v: velocityAt(plan, el) };
+          }
+          if (stopAt) {
+            const se = now - stopAt.t;
+            rot.current = stopRotationAt(stopAt.from, stopAt.v, se);
+            tick(); draw(now);
+            if (se < STOP_MS) raf.current = requestAnimationFrame(step);
+            else { rot.current %= TAU; resolve('cancelled'); }
+            return;
+          }
+          rot.current = rotationAt(plan, el);
+          tick(); draw(now);
           if (el < plan.durationMs) raf.current = requestAnimationFrame(step);
-          else { rot.current = plan.endRotation % TAU; draw(now); resolve(); }
+          else { rot.current = plan.endRotation % TAU; draw(now); resolve('done'); }
         };
         raf.current = requestAnimationFrame(step);
       }),

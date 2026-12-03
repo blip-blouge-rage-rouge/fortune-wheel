@@ -58,6 +58,8 @@ button, input, textarea { font: inherit; color: inherit; }
 .spin-btn { min-width: 220px; min-height: 56px; padding: 0 32px; border-radius: 999px; border: 0; background: var(--accent); color: var(--accent-text); font-size: 20px; font-weight: 800; letter-spacing: 0.5px; cursor: pointer; box-shadow: var(--glow); transition: transform 0.08s ease; }
 .spin-btn:active { transform: scale(0.97); }
 .spin-btn:disabled { opacity: 0.7; cursor: progress; }
+.spin-btn.stop { background: transparent; color: var(--danger); border: 2px solid var(--danger); box-shadow: none; }
+.notice { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
 .spin-btn.small { min-width: 160px; min-height: 48px; font-size: 17px; }
 .hint { margin: 0; color: var(--muted); font-size: 13px; }
 .error { color: var(--danger); margin: 4px 0; font-size: 14px; }

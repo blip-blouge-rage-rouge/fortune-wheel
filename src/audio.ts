@@ -20,6 +20,9 @@ let musicSource: AudioBufferSourceNode | null = null;
 let volumes = { sfx: 0.8, music: 0.5, muted: false };
 /** Чи хочемо, щоб музика грала. Потрібно, бо файл вантажиться асинхронно: стоп під час завантаження не має «запізнілого» старту. */
 let musicDesired = false;
+/** Позиція в треку, з якої продовжити (с), і момент старту поточного відтворення. */
+let musicOffset = 0;
+let musicStartedAt = 0;
 
 const MUSIC_URL = `${import.meta.env.BASE_URL}audio/music.mp3`;
 
@@ -127,7 +130,10 @@ export async function musicStart(): Promise<void> {
   g.gain.setValueAtTime(0.0001, c.currentTime);
   g.gain.exponentialRampToValueAtTime(1, c.currentTime + 0.4);
   src.connect(g).connect(musicGain);
-  src.start();
+  // Продовжуємо з місця, де музика зупинилася минулого разу, а не з початку.
+  const offset = musicOffset % buf.duration;
+  src.start(c.currentTime, offset);
+  musicStartedAt = c.currentTime - offset;
   musicSource = src;
   src.onended = () => { if (musicSource === src) musicSource = null; };
   (src as AudioBufferSourceNode & { _fade?: GainNode })._fade = g;
@@ -140,6 +146,9 @@ export function musicStop(fadeMs = 1200): void {
   const src = musicSource as (AudioBufferSourceNode & { _fade?: GainNode }) | null;
   if (!c || !src) return;
   musicSource = null;
+  // Запам'ятовуємо позицію (з урахуванням згасання), щоб наступного разу продовжити.
+  const dur = src.buffer?.duration ?? 0;
+  if (dur > 0) musicOffset = (c.currentTime + fadeMs / 1000 - musicStartedAt) % dur;
   const g = src._fade;
   if (g) {
     g.gain.cancelScheduledValues(c.currentTime);

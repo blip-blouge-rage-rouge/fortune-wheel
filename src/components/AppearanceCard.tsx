@@ -81,7 +81,7 @@ export function AppearanceCard({ disabled }: { disabled: boolean }) {
         <div className="font-grid">
           {FONTS.map((f) => (
             <button key={f.id} className={`font-tile ${settings.fontId === f.id ? 'on' : ''}`} aria-pressed={settings.fontId === f.id}
-              onClick={() => setSettings({ fontId: f.id })} style={{ fontFamily: f.family, fontWeight: f.weight, fontSize: `${Math.round(17 * f.scale)}px` }}>
+              onClick={() => setSettings({ fontId: f.id })} style={{ fontFamily: f.family, fontWeight: f.weight, fontSize: `${Math.round(15 * f.scale)}px` }}>
               <span>Їжак Ґава</span>
               <small>{f.id === 'system' ? t.fontSystem : f.name}</small>
             </button>

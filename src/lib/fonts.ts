@@ -24,6 +24,7 @@ export const canvasFont = (f: FontDef, px: number, weight?: number) => `${weight
 export async function ensureFont(f: FontDef): Promise<void> {
   if (f.id === 'system' || !document.fonts) return;
   try {
-    await Promise.all([document.fonts.load(`${f.weight} 24px ${f.family}`, 'AaЇїҐґ'), document.fonts.load(`${f.weight} 24px ${f.family}`, 'Aa')]);
+    const weights = Array.from(new Set([f.weight, 400]));
+    await Promise.all(weights.flatMap((w) => [document.fonts.load(`${w} 24px ${f.family}`, 'AaЇїҐґ'), document.fonts.load(`${w} 24px ${f.family}`, 'Aa')]));
   } catch { /* лишається запасний шрифт */ }
 }

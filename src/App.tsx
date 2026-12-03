@@ -82,8 +82,13 @@ export default function App() {
     } else {
       st.background = '';
     }
-    document.documentElement.style.setProperty('--wheel-font', font.family);
-    document.documentElement.style.setProperty('--wheel-weight', String(font.weight));
+    // Обраний шрифт — для всього сайту, а не лише колеса. font-size-adjust вирівнює висоту літер,
+    // щоб широкі шрифти (Press Start 2P) не розпирали кнопки, а дрібні (Caveat) не ставали нечитабельними.
+    const root = document.documentElement.style;
+    root.setProperty('--wheel-font', font.family);
+    root.setProperty('--wheel-weight', String(font.weight));
+    root.setProperty('--ui-font', font.family);
+    root.setProperty('--ui-adjust', font.id === 'system' ? 'none' : '0.52');
   }, [settings.background, settings.theme, bgUrl, font]);
 
   // Telegram Mini App (ФВ-44): готовність, розгортання на весь екран, кольори шапки.

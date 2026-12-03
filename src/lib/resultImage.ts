@@ -83,6 +83,8 @@ export async function drawResultImage(o: Opts): Promise<HTMLCanvasElement> {
     } catch { /* без фонового зображення */ }
   }
   const nameFont = (px: number, w?: number) => (o.font ? canvasFont(o.font, px, w && o.font.weight === 400 ? 400 : w) : `${w ?? 800} ${px}px ${FONT}`);
+  // Решта тексту картинки — тим самим шрифтом (звичайна вага, якщо шрифт її має).
+  const uiFont = (px: number, w: number) => (o.font ? canvasFont(o.font, px, o.font.weight === 400 ? 400 : w >= 600 ? 700 : 400) : `${w} ${px}px ${FONT}`);
 
   const story = o.kind === 'story';
   const titleY = story ? 200 : 80;
@@ -92,7 +94,7 @@ export async function drawResultImage(o: Opts): Promise<HTMLCanvasElement> {
   const multi = o.winners.length > 1;
 
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillStyle = C.title; g.font = `700 44px ${FONT}`;
+  g.fillStyle = C.title; g.font = uiFont(44, 700);
   g.fillText(o.appName, W / 2, titleY);
 
   const headerH = multi ? 210 : 230;
@@ -106,11 +108,11 @@ export async function drawResultImage(o: Opts): Promise<HTMLCanvasElement> {
   }
 
   // Заголовок і переможець.
-  g.fillStyle = C.kicker; g.font = `600 36px ${FONT}`;
+  g.fillStyle = C.kicker; g.font = uiFont(36, 600);
   g.fillText(o.kicker.toUpperCase(), W / 2, y + 18);
   y += 60;
   if (multi && o.firstPlace) {
-    g.fillStyle = o.theme === 'dark' ? '#facc15' : '#a16207'; g.font = `800 30px ${FONT}`;
+    g.fillStyle = o.theme === 'dark' ? '#facc15' : '#a16207'; g.font = uiFont(30, 800);
     g.fillText(o.firstPlace.toUpperCase(), W / 2, y + 6);
     y += 36;
   }
@@ -133,7 +135,7 @@ export async function drawResultImage(o: Opts): Promise<HTMLCanvasElement> {
       const col = Math.floor(k / L.rows), row = k % L.rows;
       const x = 60 + col * colW, cy = y + row * L.lineH + L.lineH / 2;
       const num = `${place}.`;
-      g.font = `800 ${font}px ${FONT}`;
+      g.font = uiFont(font, 800);
       g.fillStyle = (MEDAL as Record<number, string>)[place] ?? C.kicker;
       g.fillText(num, x, cy);
       const numW = g.measureText('100.').width + font * 0.35;
@@ -145,7 +147,7 @@ export async function drawResultImage(o: Opts): Promise<HTMLCanvasElement> {
     g.textAlign = 'center';
   }
 
-  g.fillStyle = C.foot; g.font = `500 28px ${FONT}`;
+  g.fillStyle = C.foot; g.font = uiFont(28, 400);
   g.fillText(o.footer, W / 2, footerY);
   return cv;
 }

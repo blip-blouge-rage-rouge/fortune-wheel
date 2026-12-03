@@ -12,6 +12,8 @@ export interface WheelHandle {
   stop: () => void;
   highlight: (index: number | null) => void;
   rotation: () => number;
+  /** Поточне зображення колеса (зі стрілкою й підсвіткою) — для картинки результату. */
+  canvas: () => HTMLCanvasElement | null;
 }
 
 interface Props {
@@ -200,6 +202,7 @@ export const WheelCanvas = forwardRef<WheelHandle, Props>(function WheelCanvas({
 
   useImperativeHandle(ref, () => ({
     rotation: () => rot.current,
+    canvas: () => { draw(performance.now() + 5000); return canvasRef.current; },
     highlight: (index) => {
       hl.current = index === null ? null : { index, since: performance.now() };
       if (index === null) draw(); else pulseLoop();

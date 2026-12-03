@@ -10,13 +10,16 @@ import { randomFloat, randomInt } from './lib/rng';
 import { clampWinners, FAST_SPIN_MS, seriesStyles, type Sector } from './lib/wheel';
 import { getPalette, PALETTES, sectorColors } from './lib/palettes';
 import { playFanfare, unlockAudio } from './audio';
+import { Modal } from './components/Modal';
+import { decodeShare, shareCodeFromHash, type SharePayload } from './lib/io';
+import { drawResultImage, shareOrDownload, toPng, type ImageKind } from './lib/resultImage';
 
-interface Result { labels: string[]; ids: string[]; mode: Mode }
+interface Result { labels: string[]; ids: string[]; mode: Mode; spinId: string; at: number }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export default function App() {
-  const { sectors, settings, lastRemoved, setSettings, removeWinners, undoRemove, pushHistory } = useStore();
+  const { sectors, settings, lastRemoved, setSettings, removeWinners, undoRemove, pushHistory, replaceSectors } = useStore();
   const t = DICTS[settings.lang];
   const wheel = useRef<WheelHandle>(null);
   const liveLabel = useRef<HTMLDivElement>(null);
@@ -91,8 +94,8 @@ export default function App() {
         wheel.current!.highlight(target);
         celebrate();
         setAnnounce(t.resultAnnounce(win.label));
-        pushHistory({ mode: settings.mode, results: [win.label] });
-        setResult({ labels: [win.label], ids: [win.id], mode: settings.mode });
+        const spinId = pushHistory({ mode: settings.mode, results: [win.label] });
+        setResult({ labels: [win.label], ids: [win.id], mode: settings.mode, spinId, at: Date.now() });
         return;
       }
 
@@ -122,13 +125,45 @@ export default function App() {
       }
       celebrate();
       setAnnounce(t.resultAnnounce(won.map((w) => w.label).join(', ')));
-      pushHistory({ mode: 'multi', results: won.map((w) => w.label) });
-      setResult({ labels: won.map((w) => w.label), ids: won.map((w) => w.id), mode: 'multi' });
+      const spinId = pushHistory({ mode: 'multi', results: won.map((w) => w.label) });
+      setResult({ labels: won.map((w) => w.label), ids: won.map((w) => w.id), mode: 'multi', spinId, at: Date.now() });
     } finally {
       setSpinning(false);
       setSeriesInfo('');
     }
   }, [spinning, result, closeResult, settings, yesNo, t, celebrate, pushHistory, onCancelled]);
+
+  // Колесо з посилання (ФВ-32): #w=… у адресі.
+  const [pendingShare, setPendingShare] = useState<SharePayload | null>(null);
+  useEffect(() => {
+    const check = () => {
+      const code = shareCodeFromHash(location.hash);
+      if (!code) return;
+      const p = decodeShare(code);
+      history.replaceState(null, '', location.pathname + location.search);
+      if (p) setPendingShare(p);
+    };
+    check();
+    window.addEventListener('hashchange', check);
+    return () => window.removeEventListener('hashchange', check);
+  }, []);
+
+  /** Картинка з результатом (ФВ-34). */
+  const [imgBusy, setImgBusy] = useState(false);
+  const saveImage = useCallback(async (kind: ImageKind) => {
+    const cv = wheel.current?.canvas();
+    if (!cv || !result) return;
+    setImgBusy(true);
+    try {
+      const date = new Intl.DateTimeFormat(settings.lang === 'uk' ? 'uk-UA' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(result.at);
+      const img = drawResultImage({
+        wheel: cv, theme: settings.theme, kind, appName: t.appName,
+        kicker: result.labels.length > 1 ? t.winners : t.winner, winners: result.labels,
+        footer: `${date} · ${t.spinId}: ${result.spinId} · ${t.localCheck}`,
+      });
+      await shareOrDownload(await toPng(img), `koleso-${result.spinId}-${kind}.png`, t.appName);
+    } finally { setImgBusy(false); }
+  }, [result, settings.lang, settings.theme, t]);
 
   // Після закриття результату серії повертаємо колесо до основного списку.
   useEffect(() => { if (!result && !spinning) setWorking(null); }, [result, spinning]);
@@ -137,7 +172,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (document.activeElement?.tagName ?? '').toLowerCase();
-      const typing = ['input', 'textarea', 'select', 'button', 'summary'].includes(tag);
+      const typing = ['input', 'textarea', 'select', 'button', 'summary'].includes(tag) || !!document.querySelector('.modal');
       if (e.key === 'Escape' && spinning) { e.preventDefault(); emergencyStop(); return; }
       if (e.key === 'Escape' && result) { e.preventDefault(); closeResult(); return; }
       if ((e.key === ' ' || e.key === 'Enter') && !typing) { e.preventDefault(); void spin(); }
@@ -240,10 +275,31 @@ export default function App() {
             {result.labels.length === 1
               ? <p className="result-main">{result.labels[0]}</p>
               : <ol className="result-list">{result.labels.map((l, i) => <li key={i}>{l}</li>)}</ol>}
-            <p className="result-note">{t.localCheck}</p>
+            <p className="result-note">{t.spinId}: {result.spinId} · {t.localCheck}</p>
+            <div className="img-btns">
+              <button className="btn ghost" disabled={imgBusy} onClick={() => void saveImage('post')}>▣ {t.imagePost}</button>
+              <button className="btn ghost" disabled={imgBusy} onClick={() => void saveImage('story')}>▯ {t.imageStory}</button>
+            </div>
             <button className="spin-btn small" autoFocus onClick={closeResult}>{t.close}</button>
           </div>
         </div>
+      )}
+      {pendingShare && (
+        <Modal title={t.openSharedTitle} onClose={() => setPendingShare(null)}>
+          <p>{t.openSharedText(pendingShare.sectors.length)}</p>
+          <ol className="preview">
+            {pendingShare.sectors.slice(0, 6).map((s, i) => <li key={i}>{s.label}</li>)}
+            {pendingShare.sectors.length > 6 && <li className="muted">…</li>}
+          </ol>
+          <div className="row-between">
+            <button className="btn ghost" onClick={() => setPendingShare(null)}>{t.cancel}</button>
+            <button className="btn" onClick={() => {
+              replaceSectors(pendingShare.sectors);
+              setSettings({ mode: 'classic', ...(pendingShare.paletteId ? { paletteId: pendingShare.paletteId } : {}) });
+              setPendingShare(null);
+            }}>{t.open}</button>
+          </div>
+        </Modal>
       )}
     </div>
   );

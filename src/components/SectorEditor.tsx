@@ -3,6 +3,7 @@ import { useStore } from '../store';
 import { DICTS } from '../i18n';
 import { MAX_LABEL, MAX_SECTORS, parseList } from '../lib/wheel';
 import { getPalette, sectorColors } from '../lib/palettes';
+import { FileTools } from './FileTools';
 
 /** Керування секторами (ФВ-01, 02, 07, 08, 25). */
 export function SectorEditor({ disabled }: { disabled: boolean }) {
@@ -57,6 +58,8 @@ export function SectorEditor({ disabled }: { disabled: boolean }) {
         <button className="btn ghost" onClick={shuffle} disabled={disabled || sectors.length < 2}>{t.shuffle}</button>
         <button className="btn ghost danger" onClick={() => { if (confirm(t.clearConfirm)) clear(); }} disabled={disabled || sectors.length === 0}>{t.clear}</button>
       </div>
+      <hr className="sep" />
+      <FileTools disabled={disabled} />
     </details>
   );
 }

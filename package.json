@@ -13,12 +13,18 @@
   },
   "dependencies": {
     "canvas-confetti": "^1.9.4",
+    "lz-string": "^1.5.0",
+    "papaparse": "^5.7.1",
+    "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "read-excel-file": "^9.3.20",
     "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@types/canvas-confetti": "^1.9.0",
+    "@types/papaparse": "^5.5.2",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",

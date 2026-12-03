@@ -43,7 +43,8 @@ interface State {
   removeWinners: (ids: string[]) => void;
   undoRemove: () => void;
   setSettings: (patch: Partial<Settings>) => void;
-  pushHistory: (e: Omit<HistoryEntry, 'id' | 'at' | 'local'>) => void;
+  pushHistory: (e: Omit<HistoryEntry, 'id' | 'at' | 'local'>) => string;
+  replaceSectors: (list: { label: string; color?: string }[]) => void;
   clearHistory: () => void;
 }
 
@@ -99,7 +100,12 @@ export const useStore = create<State>()(
           return { sectors: a.slice(0, 100), lastRemoved: [] };
         }),
       setSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
-      pushHistory: (e) => set((s) => ({ history: [{ ...e, id: newId(), at: Date.now(), local: true as const }, ...s.history].slice(0, 200) })),
+      pushHistory: (e) => {
+        const id = newId();
+        set((s) => ({ history: [{ ...e, id, at: Date.now(), local: true as const }, ...s.history].slice(0, 200) }));
+        return id;
+      },
+      replaceSectors: (list) => set({ sectors: list.slice(0, 100).map((x) => ({ id: newId(), label: x.label, ...(x.color ? { color: x.color } : {}) })), lastRemoved: [] }),
       clearHistory: () => set({ history: [] }),
     }),
     {

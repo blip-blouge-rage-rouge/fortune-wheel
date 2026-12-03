@@ -131,3 +131,28 @@ button, input, textarea { font: inherit; color: inherit; }
 .result-note { margin: 4px 0 18px; font-size: 12px; color: var(--muted); }
 @keyframes pop { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .result { animation: none; } .spin-btn { transition: none; } }
+.modal { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 16px 20px 20px; width: 100%; max-width: 440px; max-height: 90vh; overflow: auto; box-shadow: var(--glow); outline: none; }
+.modal.wide { max-width: 560px; }
+.modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.modal-head h2 { font-size: 18px; margin: 0; overflow-wrap: anywhere; }
+.modal p { margin: 8px 0; }
+.modal select { min-height: 44px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); padding: 0 10px; color: var(--text); }
+.modal .inline { display: flex; margin: 8px 0; }
+.preview { margin: 4px 0 12px; padding-left: 24px; background: var(--surface-2); border-radius: 10px; padding-top: 8px; padding-bottom: 8px; max-height: 240px; overflow: auto; }
+.row-between.wrap { flex-wrap: wrap; }
+.modal .row-between { margin-top: 14px; }
+.modal .row-between.wrap .btn-group { margin-left: auto; }
+.btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
+.file-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.file-tools .btn { flex: 1 1 auto; font-size: 14px; padding: 0 12px; }
+.sep { border: 0; border-top: 1px solid var(--border); margin: 14px 0 12px; }
+.small { font-size: 12px; margin: 6px 0 0; }
+.qr-box { display: grid; place-items: center; margin: 14px 0; }
+.qr-box canvas { border-radius: 12px; max-width: 100%; height: auto !important; }
+.img-btns { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-bottom: 14px; }
+.img-btns .btn { font-size: 14px; }
+@media (max-width: 520px) {
+  .modal .row-between.wrap { flex-direction: column-reverse; align-items: stretch; }
+  .modal .row-between.wrap .btn-group { flex-direction: column-reverse; margin-left: 0; }
+  .modal .row-between.wrap .btn { width: 100%; }
+}

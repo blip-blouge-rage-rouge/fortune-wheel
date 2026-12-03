@@ -18,9 +18,9 @@ export function HistoryList() {
               <li key={h.id}>
                 <div className="history-top">
                   <time>{fmt.format(h.at)}</time>
-                  <span className="tag">{modeName[h.mode]}</span>
+                  <span className="tag">{modeName[h.mode]}{h.variant ? ` · ${h.variant === 'last' ? t.variantLast : t.variantFirst}` : ''}</span>
                 </div>
-                <div className="history-res">{h.results.join(', ')}</div>
+                <div className="history-res">{h.results.length > 1 ? h.results.map((r, k) => `${k + 1}. ${r}`).join('  ') : h.results[0]}</div>
                 <div className="history-meta">{t.spinId}: {h.id} · {t.localCheck}</div>
               </li>
             ))}

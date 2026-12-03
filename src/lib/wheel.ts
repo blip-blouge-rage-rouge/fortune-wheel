@@ -42,9 +42,47 @@ export function labelLevel(count: number): LabelLevel {
   return 'none';
 }
 
-/** Стилі обертань у серії: проміжні швидкі, фінальне — з інтригою (ФВ-50). */
-export function seriesStyles(winners: number): ('fast' | 'intrigue')[] {
-  return Array.from({ length: winners }, (_, i) => (i === winners - 1 ? 'intrigue' : 'fast'));
+/**
+ * Стилі обертань у серії: проміжні швидкі, останні intrigueLast — з повною інтригою (ФВ-50).
+ */
+export function seriesStyles(spins: number, intrigueLast = 1): ('fast' | 'intrigue')[] {
+  return Array.from({ length: spins }, (_, i) => (i >= spins - intrigueLast ? 'intrigue' : 'fast'));
+}
+
+/**
+ * Варіант серії «Кілька переможців» (ФВ-20, ред. 1.3):
+ *  - first — «Перший обраний — переміг»: 1-ше обертання дає 1 місце, 2-ге — 2 місце…;
+ *  - last  — «До останнього»: сектори вибувають по одному, хто лишився — 1 місце,
+ *            хто вибув останнім — 2 місце, хто вибув першим — останнє місце.
+ */
+export type MultiOrder = 'first' | 'last';
+
+export interface SeriesPlan {
+  /** Скільки місць буде розподілено. */
+  places: number;
+  /** Скільки обертань з анімацією. */
+  animated: number;
+  /** Чи визначається останнє місце без обертання (лишився один сектор). */
+  autoLast: boolean;
+  styles: ('fast' | 'intrigue')[];
+}
+
+export function planSeries(order: MultiOrder, sectorCount: number, winners: number): SeriesPlan {
+  if (order === 'last') {
+    const animated = Math.max(0, sectorCount - 1);
+    // Інтрига — у двох останніх вибуваннях: за 3-тє місце і фінал.
+    return { places: sectorCount, animated, autoLast: true, styles: seriesStyles(animated, Math.min(2, animated)) };
+  }
+  const places = clampWinners(winners, sectorCount);
+  // Якщо розподіляються всі сектори, останній дістається без обертання — крутити колесо з одним сектором немає сенсу.
+  const autoLast = places === sectorCount && sectorCount > 1;
+  const animated = autoLast ? places - 1 : places;
+  return { places, animated, autoLast, styles: seriesStyles(animated) };
+}
+
+/** Таблиця місць для «До останнього»: переможець — той, хто лишився; далі — у зворотному порядку вибування. */
+export function rankElimination<T>(eliminated: readonly T[], champion: T): T[] {
+  return [champion, ...eliminated.slice().reverse()];
 }
 
 /** Тривалість проміжного обертання серії, мс. */

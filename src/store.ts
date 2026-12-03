@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { randomId, shuffle as shuffleArr } from './lib/rng';
-import { addWithLimit, MAX_LABEL, type Sector } from './lib/wheel';
+import { addWithLimit, MAX_LABEL, type MultiOrder, type Sector } from './lib/wheel';
 import type { ThemeName } from './lib/palettes';
 import { detectLang, type Lang } from './i18n';
 
@@ -14,6 +14,8 @@ export interface Settings {
   paletteId: string;
   mode: Mode;
   winners: number;
+  /** Хто перемагає в серії: перший обраний чи той, хто лишився до останнього (ФВ-20, ред. 1.3). */
+  multiOrder: MultiOrder;
   removeAfterWin: boolean;
   durationSec: number;
   sound: boolean;
@@ -27,6 +29,8 @@ export interface HistoryEntry {
   id: string;
   at: number;
   mode: Mode;
+  variant?: MultiOrder;
+  /** Результати за місцями: [1 місце, 2 місце, …]. */
   results: string[];
   /** Офлайн/локальний генератор — результат без серверної перевірки (ФВ-42). */
   local: true;
@@ -66,6 +70,7 @@ export const useStore = create<State>()(
         paletteId: 'neon',
         mode: 'classic',
         winners: 3,
+        multiOrder: 'first',
         removeAfterWin: true,
         durationSec: 10,
         sound: true,

@@ -7,7 +7,7 @@ import { SectorEditor } from './components/SectorEditor';
 import { HistoryList } from './components/HistoryList';
 import { planSpin } from './lib/spin';
 import { randomFloat, randomInt } from './lib/rng';
-import { clampWinners, FAST_SPIN_MS, seriesStyles, type Sector } from './lib/wheel';
+import { FAST_SPIN_MS, planSeries, rankElimination, type MultiOrder, type Sector } from './lib/wheel';
 import { getPalette, PALETTES, sectorColors } from './lib/palettes';
 import { musicStart, musicStop, musicWanted, playFanfare, setAudioLevels, unlockAudio } from './audio';
 import { Modal } from './components/Modal';
@@ -16,7 +16,7 @@ import { applyTelegramColors, initTelegram } from './telegram';
 import { decodeShare, shareCodeFromHash, type SharePayload } from './lib/io';
 import { drawResultImage, shareOrDownload, toPng, type ImageKind } from './lib/resultImage';
 
-interface Result { labels: string[]; ids: string[]; mode: Mode; spinId: string; at: number }
+interface Result { labels: string[]; ids: string[]; mode: Mode; variant?: MultiOrder; spinId: string; at: number }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -81,7 +81,7 @@ export default function App() {
   /** Закриває вікно результату й застосовує автовидалення (ФВ-10). */
   const closeResult = useCallback(() => {
     if (!result) return;
-    if (result.mode !== 'yesno' && settings.removeAfterWin) removeWinners(result.ids);
+    if (result.mode !== 'yesno' && settings.removeAfterWin && result.ids.length) removeWinners(result.ids);
     wheel.current?.highlight(null);
     setResult(null);
   }, [result, settings.removeAfterWin, removeWinners]);
@@ -124,34 +124,50 @@ export default function App() {
         return;
       }
 
-      // Серія «кілька переможців» (ФВ-20, ФВ-50): проміжні швидкі, фінал з інтригою.
-      const count = clampWinners(settings.winners, base.length);
-      const styles = seriesStyles(count);
+      // Серія «Кілька переможців» (ФВ-20, ФВ-50, ред. 1.3).
+      //  first — «Перший обраний — переміг»; last — «До останнього» (вибування по одному).
+      const order = settings.multiOrder;
+      const sp = planSeries(order, base.length, settings.winners);
       let pool = base.slice();
-      const won: Sector[] = [];
-      for (let i = 0; i < count; i++) {
+      const picked: Sector[] = [];
+      for (let i = 0; i < sp.animated; i++) {
         setWorking(pool);
-        setSeriesInfo(t.series(i + 1, count));
+        setSeriesInfo(order === 'last' ? t.eliminating(i + 1, sp.animated, pool.length) : t.series(i + 1, sp.animated));
         await sleep(60); // дати колесу перемалюватися з новим набором
         if (cancelled.current) return onCancelled();
         const target = randomInt(pool.length);
-        const style = styles[i]!;
+        const style = sp.styles[i]!;
         const plan = planSpin({ startRotation: wheel.current!.rotation(), sectorCount: pool.length, targetIndex: target, durationMs: style === 'fast' ? Math.min(FAST_SPIN_MS, fullMs) : fullMs, style, rand: randomFloat });
         if ((await wheel.current!.spin(plan)) === 'cancelled') return onCancelled();
-        const win = pool[target]!;
-        won.push(win);
+        const s = pool[target]!;
+        picked.push(s);
         wheel.current!.highlight(target);
-        if (liveLabel.current) liveLabel.current.textContent = win.label;
-        if (i < count - 1) {
-          await sleep(900);
-          if (cancelled.current) return onCancelled();
-          pool = pool.filter((s) => s.id !== win.id);
-        }
+        if (liveLabel.current) liveLabel.current.textContent = order === 'last' ? t.out(s.label) : `${i + 1}. ${s.label}`;
+        await sleep(i === sp.animated - 1 ? 500 : 900);
+        if (cancelled.current) return onCancelled();
+        if (i < sp.animated - 1 || order === 'last') pool = pool.filter((x) => x.id !== s.id);
+      }
+      let places: Sector[];
+      if (order === 'last') {
+        const champion = pool[0]!;
+        places = rankElimination(picked, champion);
+        setWorking([champion]); // на колесі лишається переможець
+        await sleep(60);
+        wheel.current!.highlight(0);
+        if (liveLabel.current) liveLabel.current.textContent = champion.label;
+      } else {
+        // Останній сектор, що лишився, отримує останнє місце без обертання.
+        places = sp.autoLast ? [...picked, base.find((x) => !picked.some((p) => p.id === x.id))!] : picked;
       }
       celebrate();
-      setAnnounce(t.resultAnnounce(won.map((w) => w.label).join(', ')));
-      const spinId = pushHistory({ mode: 'multi', results: won.map((w) => w.label) });
-      setResult({ labels: won.map((w) => w.label), ids: won.map((w) => w.id), mode: 'multi', spinId, at: Date.now() });
+      setAnnounce(t.resultAnnounce(places.map((w, k) => `${k + 1}. ${w.label}`).join(', ')));
+      const spinId = pushHistory({ mode: 'multi', variant: order, results: places.map((w) => w.label) });
+      setResult({
+        labels: places.map((w) => w.label),
+        // «Видаляти сектор, що випав» стосується призових місць серії «перший обраний»; у «до останнього» вибувають усі.
+        ids: order === 'first' ? places.map((w) => w.id) : [],
+        mode: 'multi', variant: order, spinId, at: Date.now(),
+      });
     } finally {
       setSpinning(false);
       setSeriesInfo('');
@@ -183,7 +199,8 @@ export default function App() {
       const date = new Intl.DateTimeFormat(settings.lang === 'uk' ? 'uk-UA' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(result.at);
       const img = drawResultImage({
         wheel: cv, theme: settings.theme, kind, appName: t.appName,
-        kicker: result.labels.length > 1 ? t.winners : t.winner, winners: result.labels,
+        kicker: result.labels.length > 1 ? (result.variant === 'last' ? t.standings : t.winners) : t.winner, winners: result.labels,
+        firstPlace: t.place(1),
         footer: `${date} · ${t.spinId}: ${result.spinId} · ${t.localCheck}`,
       });
       await shareOrDownload(await toPng(img), `koleso-${result.spinId}-${kind}.png`, t.appName);
@@ -256,13 +273,27 @@ export default function App() {
               </div>
             </div>
             {settings.mode === 'multi' && (
+              <div className="field">
+                <span className="field-label">{t.multiOrder}</span>
+                <div className="segmented two" role="radiogroup" aria-label={t.multiOrder}>
+                  {(['first', 'last'] as const).map((o) => (
+                    <button key={o} role="radio" aria-checked={settings.multiOrder === o} className={settings.multiOrder === o ? 'on' : ''} disabled={spinning}
+                      onClick={() => setSettings({ multiOrder: o })}>
+                      {o === 'first' ? t.orderFirst : t.orderLast}
+                    </button>
+                  ))}
+                </div>
+                <p className="muted small">{settings.multiOrder === 'first' ? t.orderFirstHint : t.orderLastHint(Math.max(0, sectors.length - 1))}</p>
+              </div>
+            )}
+            {settings.mode === 'multi' && settings.multiOrder === 'first' && (
               <label className="field row">
                 <span className="field-label">{t.winnersCount}</span>
                 <input type="number" min={1} max={100} value={settings.winners} disabled={spinning}
                   onChange={(e) => setSettings({ winners: Math.max(1, Math.min(100, Number(e.target.value) || 1)) })} />
               </label>
             )}
-            {settings.mode !== 'yesno' && (
+            {settings.mode !== 'yesno' && !(settings.mode === 'multi' && settings.multiOrder === 'last') && (
               <label className="field row switch">
                 <span className="field-label">{t.removeAfterWin}</span>
                 <input type="checkbox" checked={settings.removeAfterWin} onChange={(e) => setSettings({ removeAfterWin: e.target.checked })} />
@@ -318,10 +349,19 @@ export default function App() {
       {result && (
         <div className="result-backdrop" onClick={closeResult}>
           <div className="result" role="dialog" aria-modal="true" aria-labelledby="result-title" onClick={(e) => e.stopPropagation()}>
-            <p className="result-kicker" id="result-title">{result.labels.length > 1 ? t.winners : t.winner}</p>
-            {result.labels.length === 1
-              ? <p className="result-main">{result.labels[0]}</p>
-              : <ol className="result-list">{result.labels.map((l, i) => <li key={i}>{l}</li>)}</ol>}
+            <p className="result-kicker" id="result-title">{result.labels.length > 1 ? (result.variant === 'last' ? t.standings : t.winners) : t.winner}</p>
+            {result.labels.length > 1 && <p className="place-1">{t.place(1)}</p>}
+            <p className="result-main">{result.labels[0]}</p>
+            {result.labels.length > 1 && (
+              <ol className="places" start={2} aria-label={t.standings}>
+                {result.labels.slice(1).map((l, i) => (
+                  <li key={i} className={i < 2 ? `top top-${i + 2}` : ''}>
+                    <span className="place-num">{i + 2}</span>
+                    <span className="place-name">{l}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
             <p className="result-note">{t.spinId}: {result.spinId} · {t.localCheck}</p>
             <div className="img-btns">
               <button className="btn ghost" disabled={imgBusy} onClick={() => void saveImage('post')}>▣ {t.imagePost}</button>

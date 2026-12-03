@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addWithLimit, clampWinners, labelLevel, MAX_SECTORS, parseList, seriesStyles } from './wheel';
+import { addWithLimit, clampWinners, labelLevel, MAX_SECTORS, parseList, planSeries, rankElimination, seriesStyles } from './wheel';
 
 describe('введення секторів', () => {
   it('ФВ-02: кожен непорожній рядок — сектор', () => {
@@ -34,5 +34,34 @@ describe('відображення і серії', () => {
   it('кількість переможців не перевищує кількість секторів', () => {
     expect(clampWinners(10, 4)).toBe(4);
     expect(clampWinners(0, 4)).toBe(1);
+  });
+
+  it('ФВ-50: у турнірі інтрига — у двох останніх обертаннях', () => {
+    expect(seriesStyles(4, 2)).toEqual(['fast', 'fast', 'intrigue', 'intrigue']);
+  });
+});
+
+describe('серія «Кілька переможців» (ФВ-20, ред. 1.3)', () => {
+  it('«перший обраний»: якщо розподіляються всі сектори, колесо з одним сектором не крутиться', () => {
+    expect(planSeries('first', 100, 100)).toMatchObject({ places: 100, animated: 99, autoLast: true });
+    expect(planSeries('first', 100, 5)).toMatchObject({ places: 5, animated: 5, autoLast: false });
+    expect(planSeries('first', 3, 10)).toMatchObject({ places: 3, animated: 2, autoLast: true });
+  });
+  it('«перший обраний»: фінальна інтрига — на останньому обертанні з анімацією', () => {
+    const p = planSeries('first', 100, 100);
+    expect(p.styles).toHaveLength(99);
+    expect(p.styles[98]).toBe('intrigue');
+    expect(p.styles.filter((s) => s === 'intrigue')).toHaveLength(1);
+  });
+  it('«до останнього»: n−1 вибувань, інтрига у двох останніх', () => {
+    const p = planSeries('last', 10, 3);
+    expect(p).toMatchObject({ places: 10, animated: 9, autoLast: true });
+    expect(p.styles.slice(-2)).toEqual(['intrigue', 'intrigue']);
+    expect(p.styles.filter((s) => s === 'intrigue')).toHaveLength(2);
+    expect(planSeries('last', 2, 1)).toMatchObject({ animated: 1, styles: ['intrigue'] });
+  });
+  it('«до останнього»: місця — у зворотному порядку вибування', () => {
+    // вибули A, B, C; лишився D → 1 D, 2 C, 3 B, 4 A
+    expect(rankElimination(['A', 'B', 'C'], 'D')).toEqual(['D', 'C', 'B', 'A']);
   });
 });

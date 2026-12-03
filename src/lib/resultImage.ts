@@ -9,8 +9,27 @@ interface Opts {
   kind: ImageKind;
   appName: string;
   kicker: string;
+  /** Результати за місцями: [1 місце, 2 місце, …]. */
   winners: string[];
+  /** Підпис «1 місце» над переможцем (для серій). */
+  firstPlace?: string;
   footer: string;
+}
+
+/**
+ * Розкладка таблиці місць (2-ге місце і далі): кількість стовпців і висота рядка
+ * так, щоб уміщалися всі місця (до 100), а колесо — лише якщо лишається місце.
+ */
+export function placesLayout(rest: number, availH: number, headerH: number, maxWheel: number) {
+  const cols = rest <= 6 ? 1 : rest <= 20 ? 2 : rest <= 45 ? 3 : 4;
+  const rows = Math.max(1, Math.ceil(rest / cols));
+  const idealLine = cols === 1 ? 58 : cols === 2 ? 50 : cols === 3 ? 42 : 36;
+  const listH = rest ? rows * idealLine : 0;
+  const wheelSpace = availH - headerH - listH - 40;
+  // Для великих таблиць колесо не малюємо: читабельність місць важливіша.
+  const wheelSize = rest <= 20 && wheelSpace >= 340 ? Math.min(maxWheel, wheelSpace) : 0;
+  const lineH = wheelSize ? idealLine : Math.min(idealLine * 1.5, (availH - headerH - 20) / rows);
+  return { cols, rows, lineH, wheelSize };
 }
 
 const COLORS = {
@@ -32,6 +51,8 @@ function fitFont(g: CanvasRenderingContext2D, text: string, maxW: number, start:
   return { size: min, text: t === text ? t : t + '…' };
 }
 
+const MEDAL = { 2: '#cbd5e1', 3: '#e0a36b' } as const;
+
 export function drawResultImage(o: Opts): HTMLCanvasElement {
   const W = 1080, H = o.kind === 'post' ? 1350 : 1920;
   const C = COLORS[o.theme];
@@ -41,45 +62,68 @@ export function drawResultImage(o: Opts): HTMLCanvasElement {
   g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
 
   const story = o.kind === 'story';
-  const titleY = story ? 230 : 96;
-  const wheelSize = story ? 900 : 740;
-  const wheelTop = story ? 300 : 140;
+  const titleY = story ? 200 : 80;
+  const footerY = H - (story ? 140 : 44);
+  const top = titleY + 50, bottom = footerY - 40;
+  const rest = o.winners.slice(1);
   const multi = o.winners.length > 1;
 
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillStyle = C.title; g.font = `700 44px ${FONT}`;
   g.fillText(o.appName, W / 2, titleY);
 
-  g.drawImage(o.wheel, (W - wheelSize) / 2, wheelTop, wheelSize, wheelSize);
+  const headerH = multi ? 210 : 230;
+  const L = placesLayout(rest.length, bottom - top, headerH, story ? 840 : 680);
+  let y = top;
+  if (L.wheelSize) {
+    g.drawImage(o.wheel, (W - L.wheelSize) / 2, y, L.wheelSize, L.wheelSize);
+    y += L.wheelSize + 40;
+  } else {
+    y += 10;
+  }
 
-  let y = wheelTop + wheelSize + (story ? 90 : 60);
-  g.fillStyle = C.kicker; g.font = `600 38px ${FONT}`;
-  g.fillText(o.kicker.toUpperCase(), W / 2, y);
-  y += story ? 110 : 90;
-
+  // Заголовок і переможець.
+  g.fillStyle = C.kicker; g.font = `600 36px ${FONT}`;
+  g.fillText(o.kicker.toUpperCase(), W / 2, y + 18);
+  y += 60;
+  if (multi && o.firstPlace) {
+    g.fillStyle = o.theme === 'dark' ? '#facc15' : '#a16207'; g.font = `800 30px ${FONT}`;
+    g.fillText(o.firstPlace.toUpperCase(), W / 2, y + 6);
+    y += 36;
+  }
   g.save();
   g.fillStyle = C.text;
   if (o.theme === 'dark') { g.shadowColor = C.glow; g.shadowBlur = 28; }
-  if (!multi) {
-    const f = fitFont(g, o.winners[0] ?? '', W - 120, story ? 110 : 96, 44);
-    g.font = `800 ${f.size}px ${FONT}`;
-    g.fillText(f.text, W / 2, y);
-  } else {
-    const maxLines = story ? 8 : 4;
-    const shown = o.winners.slice(0, maxLines);
-    const rest = o.winners.length - shown.length;
-    const lineH = story ? 76 : 62;
-    shown.forEach((w, i) => {
-      const f = fitFont(g, `${i + 1}. ${w}`, W - 140, story ? 60 : 50, 32, 700);
-      g.font = `700 ${f.size}px ${FONT}`;
-      g.fillText(f.text, W / 2, y + i * lineH);
-    });
-    if (rest > 0) { g.font = `600 36px ${FONT}`; g.fillText(`+${rest}`, W / 2, y + shown.length * lineH); }
-  }
+  const champ = fitFont(g, o.winners[0] ?? '', W - 120, multi ? 84 : (story ? 110 : 96), 40);
+  g.font = `800 ${champ.size}px ${FONT}`;
+  g.fillText(champ.text, W / 2, y + champ.size / 2);
   g.restore();
+  y += (multi ? 84 : 110) + 26;
+
+  // Таблиця місць 2…n у кілька стовпців.
+  if (rest.length) {
+    const colW = (W - 120) / L.cols;
+    const font = Math.max(18, Math.min(40, Math.round(L.lineH * 0.6)));
+    g.textAlign = 'left';
+    rest.forEach((name, k) => {
+      const place = k + 2;
+      const col = Math.floor(k / L.rows), row = k % L.rows;
+      const x = 60 + col * colW, cy = y + row * L.lineH + L.lineH / 2;
+      const num = `${place}.`;
+      g.font = `800 ${font}px ${FONT}`;
+      g.fillStyle = (MEDAL as Record<number, string>)[place] ?? C.kicker;
+      g.fillText(num, x, cy);
+      const numW = g.measureText('100.').width + font * 0.35;
+      const f = fitFont(g, name, colW - numW - 14, font, Math.max(14, font - 6), 600);
+      g.font = `600 ${f.size}px ${FONT}`;
+      g.fillStyle = C.text;
+      g.fillText(f.text, x + numW, cy);
+    });
+    g.textAlign = 'center';
+  }
 
   g.fillStyle = C.foot; g.font = `500 28px ${FONT}`;
-  g.fillText(o.footer, W / 2, H - (story ? 150 : 50));
+  g.fillText(o.footer, W / 2, footerY);
   return cv;
 }
 

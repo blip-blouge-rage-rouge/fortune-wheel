@@ -6,6 +6,7 @@ import type { ThemeName } from './lib/palettes';
 import { detectLang, type Lang } from './i18n';
 
 export type Mode = 'classic' | 'yesno' | 'multi';
+export type MusicMode = 'off' | 'spin' | 'always';
 
 export interface Settings {
   theme: ThemeName;
@@ -16,6 +17,10 @@ export interface Settings {
   removeAfterWin: boolean;
   durationSec: number;
   sound: boolean;
+  /** Фонова музика: вимкнена, лише під час обертання, завжди (ФВ-16). */
+  musicMode: MusicMode;
+  musicVolume: number;
+  sfxVolume: number;
 }
 
 export interface HistoryEntry {
@@ -64,6 +69,9 @@ export const useStore = create<State>()(
         removeAfterWin: true,
         durationSec: 10,
         sound: true,
+        musicMode: 'spin',
+        musicVolume: 0.5,
+        sfxVolume: 0.8,
       },
       history: [],
       lastRemoved: [],
@@ -114,6 +122,11 @@ export const useStore = create<State>()(
       storage: createJSONStorage(() => localStorage),
       // Історія — лише за сесію (ФВ-30), тому її не зберігаємо.
       partialize: (s) => ({ sectors: s.sectors, settings: s.settings, lastRemoved: s.lastRemoved }),
+      // Нові налаштування в нових версіях отримують значення за замовчуванням.
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<State>;
+        return { ...current, ...p, settings: { ...current.settings, ...(p.settings ?? {}) } };
+      },
     },
   ),
 );

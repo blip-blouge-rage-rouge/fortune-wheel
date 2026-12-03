@@ -20,7 +20,6 @@ interface Props {
   labels: string[];
   colors: string[];
   theme: ThemeName;
-  sound: boolean;
   /** Елемент, у який під час обертання пишеться назва сектору під стрілкою (ФВ-49). */
   liveLabel: React.RefObject<HTMLElement | null>;
   ariaLabel: string;
@@ -43,7 +42,7 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number):
   return lo > 0 ? text.slice(0, lo) + '…' : '';
 }
 
-export const WheelCanvas = forwardRef<WheelHandle, Props>(function WheelCanvas({ labels, colors, theme, sound, liveLabel, ariaLabel }, ref) {
+export const WheelCanvas = forwardRef<WheelHandle, Props>(function WheelCanvas({ labels, colors, theme, liveLabel, ariaLabel }, ref) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wheelImg = useRef<HTMLCanvasElement | null>(null);
@@ -52,8 +51,8 @@ export const WheelCanvas = forwardRef<WheelHandle, Props>(function WheelCanvas({
   const hl = useRef<{ index: number; since: number } | null>(null);
   const raf = useRef(0);
   const stopReq = useRef(false);
-  const props = useRef({ labels, colors, theme, sound });
-  props.current = { labels, colors, theme, sound };
+  const props = useRef({ labels, colors, theme });
+  props.current = { labels, colors, theme };
 
   /** Малює нерухоме зображення колеса в офскрин-канву (один раз на зміну секторів/теми). */
   const renderWheel = useCallback(() => {
@@ -221,7 +220,7 @@ export const WheelCanvas = forwardRef<WheelHandle, Props>(function WheelCanvas({
           const idx = sectorAtRotation(rot.current, n);
           if (idx !== lastIdx) {
             lastIdx = idx;
-            if (props.current.sound) playClick();
+            playClick();
             if (liveLabel.current) liveLabel.current.textContent = props.current.labels[idx] ?? '';
           }
         };

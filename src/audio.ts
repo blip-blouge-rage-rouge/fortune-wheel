@@ -1,12 +1,25 @@
 /**
- * Звуки (ФВ-16). Клацання й фанфари синтезуються Web Audio API — без сторонніх файлів,
- * тож ліцензійних питань немає. Фонова музика (CC0) та заміна звуків власними — окремий крок
- * (теки public/audio/, ФВ-51).
+ * Звуки (ФВ-16). Клацання й фанфари синтезуються Web Audio API.
+ * Фонова музика — файл public/audio/music.mp3 (власний згенерований трек, CC0;
+ * замовник може замінити його своїм із тією самою назвою). Відтворюється через
+ * AudioBufferSourceNode з loop, тож цикл безшовний.
+ *
+ * Схема: [ефекти] → sfxGain ┐
+ *        [музика] → musicGain ┴→ master → вихід
  */
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
+let sfxGain: GainNode | null = null;
+let musicGain: GainNode | null = null;
 let lastClick = 0;
+
+let musicBuffer: AudioBuffer | null = null;
+let musicLoading: Promise<AudioBuffer | null> | null = null;
+let musicSource: AudioBufferSourceNode | null = null;
+let volumes = { sfx: 0.8, music: 0.5, muted: false };
+
+const MUSIC_URL = `${import.meta.env.BASE_URL}audio/music.mp3`;
 
 function ensure(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -15,11 +28,23 @@ function ensure(): AudioContext | null {
     if (!AC) return null;
     ctx = new AC();
     master = ctx.createGain();
-    master.gain.value = 0.6;
+    sfxGain = ctx.createGain();
+    musicGain = ctx.createGain();
+    sfxGain.connect(master);
+    musicGain.connect(master);
     master.connect(ctx.destination);
+    applyVolumes();
   }
   if (ctx.state === 'suspended') void ctx.resume();
   return ctx;
+}
+
+function applyVolumes() {
+  if (!ctx || !master || !sfxGain || !musicGain) return;
+  const now = ctx.currentTime;
+  master.gain.setTargetAtTime(volumes.muted ? 0 : 1, now, 0.05);
+  sfxGain.gain.setTargetAtTime(volumes.sfx * 0.75, now, 0.05);
+  musicGain.gain.setTargetAtTime(volumes.music * 0.9, now, 0.05);
 }
 
 /** Викликати з обробника жесту користувача, щоб браузер дозволив звук. */
@@ -27,10 +52,15 @@ export function unlockAudio(): void {
   ensure();
 }
 
-/** Коротке «клац» на межі сектору. Частота залежить від швидкості через частоту викликів. */
+export function setAudioLevels(v: { sfx: number; music: number; muted: boolean }): void {
+  volumes = v;
+  applyVolumes();
+}
+
+/** Коротке «клац» на межі сектору. */
 export function playClick(): void {
   const c = ensure();
-  if (!c || !master) return;
+  if (!c || !sfxGain || volumes.muted) return;
   const now = c.currentTime;
   if (now - lastClick < 0.028) return; // не частіше ~35 разів на секунду
   lastClick = now;
@@ -41,7 +71,7 @@ export function playClick(): void {
   osc.frequency.exponentialRampToValueAtTime(600, now + 0.03);
   g.gain.setValueAtTime(0.18, now);
   g.gain.exponentialRampToValueAtTime(0.0001, now + 0.04);
-  osc.connect(g).connect(master);
+  osc.connect(g).connect(sfxGain);
   osc.start(now);
   osc.stop(now + 0.05);
 }
@@ -49,7 +79,7 @@ export function playClick(): void {
 /** Фанфари на результат: мажорне арпеджіо. */
 export function playFanfare(): void {
   const c = ensure();
-  if (!c || !master) return;
+  if (!c || !sfxGain || volumes.muted) return;
   const now = c.currentTime;
   const notes = [523.25, 659.25, 783.99, 1046.5]; // C5 E5 G5 C6
   notes.forEach((f, i) => {
@@ -64,8 +94,55 @@ export function playFanfare(): void {
     const lp = c.createBiquadFilter();
     lp.type = 'lowpass';
     lp.frequency.value = 3200;
-    osc.connect(lp).connect(g).connect(master!);
+    osc.connect(lp).connect(g).connect(sfxGain!);
     osc.start(t);
     osc.stop(t + 1);
   });
 }
+
+function loadMusic(c: AudioContext): Promise<AudioBuffer | null> {
+  if (musicBuffer) return Promise.resolve(musicBuffer);
+  musicLoading ??= fetch(MUSIC_URL)
+    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+    .then((b) => c.decodeAudioData(b))
+    .then((buf) => (musicBuffer = buf))
+    .catch(() => { musicLoading = null; return null; });
+  return musicLoading;
+}
+
+/** Запускає фонову музику (якщо вже грає — нічого не робить). */
+export async function musicStart(): Promise<void> {
+  const c = ensure();
+  if (!c || !musicGain || musicSource) return;
+  const buf = await loadMusic(c);
+  if (!buf || musicSource) return;
+  const src = c.createBufferSource();
+  src.buffer = buf;
+  src.loop = true;
+  // Колесо стартує з плавного наростання.
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, c.currentTime);
+  g.gain.exponentialRampToValueAtTime(1, c.currentTime + 0.4);
+  src.connect(g).connect(musicGain);
+  src.start();
+  musicSource = src;
+  src.onended = () => { if (musicSource === src) musicSource = null; };
+  (src as AudioBufferSourceNode & { _fade?: GainNode })._fade = g;
+}
+
+/** Плавно зупиняє музику. */
+export function musicStop(fadeMs = 1200): void {
+  const c = ctx;
+  const src = musicSource as (AudioBufferSourceNode & { _fade?: GainNode }) | null;
+  if (!c || !src) return;
+  musicSource = null;
+  const g = src._fade;
+  if (g) {
+    g.gain.cancelScheduledValues(c.currentTime);
+    g.gain.setValueAtTime(Math.max(g.gain.value, 0.0001), c.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + fadeMs / 1000);
+  }
+  src.stop(c.currentTime + fadeMs / 1000 + 0.05);
+}
+
+export const isMusicPlaying = () => musicSource !== null;

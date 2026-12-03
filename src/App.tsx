@@ -9,8 +9,10 @@ import { planSpin } from './lib/spin';
 import { randomFloat, randomInt } from './lib/rng';
 import { clampWinners, FAST_SPIN_MS, seriesStyles, type Sector } from './lib/wheel';
 import { getPalette, PALETTES, sectorColors } from './lib/palettes';
-import { playFanfare, unlockAudio } from './audio';
+import { musicStart, musicStop, playFanfare, setAudioLevels, unlockAudio } from './audio';
 import { Modal } from './components/Modal';
+import { UpdateToast } from './components/UpdateToast';
+import { applyTelegramColors, initTelegram } from './telegram';
 import { decodeShare, shareCodeFromHash, type SharePayload } from './lib/io';
 import { drawResultImage, shareOrDownload, toPng, type ImageKind } from './lib/resultImage';
 
@@ -42,10 +44,31 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme;
     document.documentElement.lang = settings.lang;
+    const bg = settings.theme === 'dark' ? '#0b0614' : '#f6f3fc';
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg);
+    applyTelegramColors(bg);
   }, [settings.theme, settings.lang]);
 
+  // Telegram Mini App (ФВ-44): готовність, розгортання на весь екран, кольори шапки.
+  useEffect(() => { void initTelegram(useStore.getState().settings.theme === 'dark' ? '#0b0614' : '#f6f3fc'); }, []);
+
+  // Гучність і режим музики (ФВ-16).
+  useEffect(() => {
+    setAudioLevels({ sfx: settings.sfxVolume, music: settings.musicVolume, muted: !settings.sound });
+  }, [settings.sfxVolume, settings.musicVolume, settings.sound]);
+  useEffect(() => {
+    if (!settings.sound || settings.musicMode === 'off') { musicStop(400); return; }
+    if (settings.musicMode === 'spin') { if (!spinning) musicStop(400); return; }
+    // «Завжди»: браузери дозволяють звук лише після жесту користувача.
+    const start = () => { unlockAudio(); void musicStart(); };
+    start();
+    window.addEventListener('pointerdown', start, { once: true });
+    window.addEventListener('keydown', start, { once: true });
+    return () => { window.removeEventListener('pointerdown', start); window.removeEventListener('keydown', start); };
+  }, [settings.musicMode, settings.sound]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const celebrate = useCallback(() => {
-    if (settings.sound) playFanfare();
+    playFanfare();
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (!reduce) {
       const colors = settings.theme === 'dark' ? ['#ff2bd6', '#22d3ee', '#c084fc', '#facc15'] : undefined;
@@ -83,6 +106,7 @@ export default function App() {
     setNotice('');
     cancelled.current = false;
     setSpinning(true);
+    if (settings.sound && settings.musicMode !== 'off') void musicStart();
     const fullMs = settings.durationSec * 1000;
 
     try {
@@ -130,6 +154,7 @@ export default function App() {
     } finally {
       setSpinning(false);
       setSeriesInfo('');
+      if (useStore.getState().settings.musicMode !== 'always') musicStop(1500);
     }
   }, [spinning, result, closeResult, settings, yesNo, t, celebrate, pushHistory, onCancelled]);
 
@@ -202,7 +227,7 @@ export default function App() {
 
       <main className="layout">
         <section className="stage" aria-label={t.appName}>
-          <WheelCanvas ref={wheel} labels={labels} colors={colors} theme={settings.theme} sound={settings.sound} liveLabel={liveLabel} ariaLabel={`${t.appName}: ${labels.length}`} />
+          <WheelCanvas ref={wheel} labels={labels} colors={colors} theme={settings.theme} liveLabel={liveLabel} ariaLabel={`${t.appName}: ${labels.length}`} />
           <div className="live-label" ref={liveLabel} aria-hidden="true" />
           <div className="series-info" aria-hidden="true">{seriesInfo}</div>
           {spinning
@@ -249,6 +274,27 @@ export default function App() {
                 onChange={(e) => setSettings({ durationSec: Number(e.target.value) })} />
             </label>
             <div className="field">
+              <span className="field-label">{t.music}</span>
+              <div className="segmented" role="radiogroup" aria-label={t.music}>
+                {(['off', 'spin', 'always'] as const).map((m) => (
+                  <button key={m} role="radio" aria-checked={settings.musicMode === m} className={settings.musicMode === m ? 'on' : ''}
+                    onClick={() => { unlockAudio(); setSettings({ musicMode: m }); }}>
+                    {m === 'off' ? t.musicOff : m === 'spin' ? t.musicSpin : t.musicAlways}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <label className="field">
+              <span className="field-label">{t.musicVolume}: {Math.round(settings.musicVolume * 100)}%</span>
+              <input type="range" min={0} max={1} step={0.05} value={settings.musicVolume} disabled={settings.musicMode === 'off'}
+                onChange={(e) => setSettings({ musicVolume: Number(e.target.value) })} />
+            </label>
+            <label className="field">
+              <span className="field-label">{t.sfxVolume}: {Math.round(settings.sfxVolume * 100)}%</span>
+              <input type="range" min={0} max={1} step={0.05} value={settings.sfxVolume}
+                onChange={(e) => setSettings({ sfxVolume: Number(e.target.value) })} />
+            </label>
+            <div className="field">
               <span className="field-label">{t.palette}</span>
               <div className="palettes">
                 {PALETTES.map((p) => (
@@ -267,6 +313,7 @@ export default function App() {
       </main>
 
       <div className="sr-only" aria-live="assertive">{announce}</div>
+      <UpdateToast busy={spinning} />
 
       {result && (
         <div className="result-backdrop" onClick={closeResult}>

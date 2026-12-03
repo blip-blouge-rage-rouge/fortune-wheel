@@ -156,3 +156,4 @@ button, input, textarea { font: inherit; color: inherit; }
   .modal .row-between.wrap .btn-group { flex-direction: column-reverse; margin-left: 0; }
   .modal .row-between.wrap .btn { width: 100%; }
 }
+.toast { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--accent); border-radius: 14px; padding: 8px 10px 8px 16px; box-shadow: var(--glow); max-width: calc(100% - 24px); font-size: 14px; font-weight: 600; }

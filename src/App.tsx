@@ -9,7 +9,7 @@ import { planSpin } from './lib/spin';
 import { randomFloat, randomInt } from './lib/rng';
 import { clampWinners, FAST_SPIN_MS, seriesStyles, type Sector } from './lib/wheel';
 import { getPalette, PALETTES, sectorColors } from './lib/palettes';
-import { musicStart, musicStop, playFanfare, setAudioLevels, unlockAudio } from './audio';
+import { musicStart, musicStop, musicWanted, playFanfare, setAudioLevels, unlockAudio } from './audio';
 import { Modal } from './components/Modal';
 import { UpdateToast } from './components/UpdateToast';
 import { applyTelegramColors, initTelegram } from './telegram';
@@ -56,16 +56,18 @@ export default function App() {
   useEffect(() => {
     setAudioLevels({ sfx: settings.sfxVolume, music: settings.musicVolume, muted: !settings.sound });
   }, [settings.sfxVolume, settings.musicVolume, settings.sound]);
+  // Чи має зараз грати музика, вирішує лише режим і стан обертання.
+  // Кнопка звуку музику не зупиняє, а приглушує (setAudioLevels), тож після ввімкнення вона просто знову чутна.
   useEffect(() => {
-    if (!settings.sound || settings.musicMode === 'off') { musicStop(400); return; }
-    if (settings.musicMode === 'spin') { if (!spinning) musicStop(400); return; }
-    // «Завжди»: браузери дозволяють звук лише після жесту користувача.
+    if (!musicWanted(settings.musicMode, spinning)) { musicStop(spinning ? 400 : 1500); return; }
+    // Браузери дозволяють звук лише після жесту користувача.
     const start = () => { unlockAudio(); void musicStart(); };
     start();
+    if (settings.musicMode !== 'always') return;
     window.addEventListener('pointerdown', start, { once: true });
     window.addEventListener('keydown', start, { once: true });
     return () => { window.removeEventListener('pointerdown', start); window.removeEventListener('keydown', start); };
-  }, [settings.musicMode, settings.sound]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [settings.musicMode, spinning]);
 
   const celebrate = useCallback(() => {
     playFanfare();
@@ -106,7 +108,6 @@ export default function App() {
     setNotice('');
     cancelled.current = false;
     setSpinning(true);
-    if (settings.sound && settings.musicMode !== 'off') void musicStart();
     const fullMs = settings.durationSec * 1000;
 
     try {
@@ -154,7 +155,6 @@ export default function App() {
     } finally {
       setSpinning(false);
       setSeriesInfo('');
-      if (useStore.getState().settings.musicMode !== 'always') musicStop(1500);
     }
   }, [spinning, result, closeResult, settings, yesNo, t, celebrate, pushHistory, onCancelled]);
 

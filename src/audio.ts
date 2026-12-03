@@ -18,6 +18,8 @@ let musicBuffer: AudioBuffer | null = null;
 let musicLoading: Promise<AudioBuffer | null> | null = null;
 let musicSource: AudioBufferSourceNode | null = null;
 let volumes = { sfx: 0.8, music: 0.5, muted: false };
+/** Чи хочемо, щоб музика грала. Потрібно, бо файл вантажиться асинхронно: стоп під час завантаження не має «запізнілого» старту. */
+let musicDesired = false;
 
 const MUSIC_URL = `${import.meta.env.BASE_URL}audio/music.mp3`;
 
@@ -112,10 +114,11 @@ function loadMusic(c: AudioContext): Promise<AudioBuffer | null> {
 
 /** Запускає фонову музику (якщо вже грає — нічого не робить). */
 export async function musicStart(): Promise<void> {
+  musicDesired = true;
   const c = ensure();
   if (!c || !musicGain || musicSource) return;
   const buf = await loadMusic(c);
-  if (!buf || musicSource) return;
+  if (!buf || musicSource || !musicDesired) return;
   const src = c.createBufferSource();
   src.buffer = buf;
   src.loop = true;
@@ -132,6 +135,7 @@ export async function musicStart(): Promise<void> {
 
 /** Плавно зупиняє музику. */
 export function musicStop(fadeMs = 1200): void {
+  musicDesired = false;
   const c = ctx;
   const src = musicSource as (AudioBufferSourceNode & { _fade?: GainNode }) | null;
   if (!c || !src) return;
@@ -146,3 +150,8 @@ export function musicStop(fadeMs = 1200): void {
 }
 
 export const isMusicPlaying = () => musicSource !== null;
+
+/** Чи має грати фонова музика за режимом і станом обертання (ФВ-16). Звук вимикається окремо — приглушенням. */
+export function musicWanted(mode: 'off' | 'spin' | 'always', spinning: boolean): boolean {
+  return mode === 'always' || (mode === 'spin' && spinning);
+}

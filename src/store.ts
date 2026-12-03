@@ -1,0 +1,113 @@
+import { create } from 'zustand';
+import { persist, createJSONStorage } from 'zustand/middleware';
+import { randomId, shuffle as shuffleArr } from './lib/rng';
+import { addWithLimit, MAX_LABEL, type Sector } from './lib/wheel';
+import type { ThemeName } from './lib/palettes';
+import { detectLang, type Lang } from './i18n';
+
+export type Mode = 'classic' | 'yesno' | 'multi';
+
+export interface Settings {
+  theme: ThemeName;
+  lang: Lang;
+  paletteId: string;
+  mode: Mode;
+  winners: number;
+  removeAfterWin: boolean;
+  durationSec: number;
+  sound: boolean;
+}
+
+export interface HistoryEntry {
+  id: string;
+  at: number;
+  mode: Mode;
+  results: string[];
+  /** Офлайн/локальний генератор — результат без серверної перевірки (ФВ-42). */
+  local: true;
+}
+
+interface Removed { sector: Sector; index: number }
+
+interface State {
+  sectors: Sector[];
+  settings: Settings;
+  history: HistoryEntry[];
+  lastRemoved: Removed[];
+  addLabels: (labels: string[]) => number;
+  updateSector: (id: string, patch: Partial<Omit<Sector, 'id'>>) => void;
+  removeSector: (id: string) => void;
+  moveSector: (from: number, to: number) => void;
+  shuffle: () => void;
+  clear: () => void;
+  removeWinners: (ids: string[]) => void;
+  undoRemove: () => void;
+  setSettings: (patch: Partial<Settings>) => void;
+  pushHistory: (e: Omit<HistoryEntry, 'id' | 'at' | 'local'>) => void;
+  clearHistory: () => void;
+}
+
+const DEMO = ['Аня', 'Богдан', 'Василь', 'Галина', 'Дмитро', 'Олена', 'Тарас', 'Ярина'];
+const newId = () => randomId(6);
+
+export const useStore = create<State>()(
+  persist(
+    (set, get) => ({
+      sectors: DEMO.map((label) => ({ id: newId(), label })),
+      settings: {
+        theme: 'dark',
+        lang: detectLang(),
+        paletteId: 'neon',
+        mode: 'classic',
+        winners: 3,
+        removeAfterWin: true,
+        durationSec: 10,
+        sound: true,
+      },
+      history: [],
+      lastRemoved: [],
+
+      addLabels: (labels) => {
+        const { sectors, rejected } = addWithLimit(get().sectors, labels, newId);
+        set({ sectors });
+        return rejected;
+      },
+      updateSector: (id, patch) =>
+        set((s) => ({
+          sectors: s.sectors.map((x) => (x.id === id ? { ...x, ...patch, label: (patch.label ?? x.label).slice(0, MAX_LABEL) } : x)),
+        })),
+      removeSector: (id) => set((s) => ({ sectors: s.sectors.filter((x) => x.id !== id) })),
+      moveSector: (from, to) =>
+        set((s) => {
+          const a = s.sectors.slice();
+          const [m] = a.splice(from, 1);
+          if (m) a.splice(to, 0, m);
+          return { sectors: a };
+        }),
+      shuffle: () => set((s) => ({ sectors: shuffleArr(s.sectors) })),
+      clear: () => set({ sectors: [], lastRemoved: [] }),
+      removeWinners: (ids) =>
+        set((s) => {
+          const removed: Removed[] = [];
+          s.sectors.forEach((sector, index) => { if (ids.includes(sector.id)) removed.push({ sector, index }); });
+          return { sectors: s.sectors.filter((x) => !ids.includes(x.id)), lastRemoved: removed };
+        }),
+      undoRemove: () =>
+        set((s) => {
+          const a = s.sectors.slice();
+          [...s.lastRemoved].sort((x, y) => x.index - y.index).forEach(({ sector, index }) => a.splice(Math.min(index, a.length), 0, sector));
+          return { sectors: a.slice(0, 100), lastRemoved: [] };
+        }),
+      setSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
+      pushHistory: (e) => set((s) => ({ history: [{ ...e, id: newId(), at: Date.now(), local: true as const }, ...s.history].slice(0, 200) })),
+      clearHistory: () => set({ history: [] }),
+    }),
+    {
+      name: 'fortune-wheel-v1',
+      version: 1,
+      storage: createJSONStorage(() => localStorage),
+      // Історія — лише за сесію (ФВ-30), тому її не зберігаємо.
+      partialize: (s) => ({ sectors: s.sectors, settings: s.settings, lastRemoved: s.lastRemoved }),
+    },
+  ),
+);

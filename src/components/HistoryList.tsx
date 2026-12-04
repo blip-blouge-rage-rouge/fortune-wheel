@@ -6,7 +6,7 @@ export function HistoryList() {
   const { history, settings, clearHistory } = useStore();
   const t = DICTS[settings.lang];
   const fmt = new Intl.DateTimeFormat(settings.lang === 'uk' ? 'uk-UA' : 'en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  const modeName = { classic: t.modeClassic, yesno: t.modeYesNo, multi: t.modeMulti } as const;
+  const modeName = { classic: t.modeClassic, yesno: t.modeYesNo, multi: t.modeMulti, teams: t.modeTeams } as const;
 
   return (
     <details className="card">
@@ -20,7 +20,7 @@ export function HistoryList() {
                   <time>{fmt.format(h.at)}</time>
                   <span className="tag">{modeName[h.mode]}{h.variant ? ` · ${h.variant === 'last' ? t.variantLast : t.variantFirst}` : ''}</span>
                 </div>
-                <div className="history-res">{h.results.length > 1 ? h.results.map((r, k) => `${k + 1}. ${r}`).join('  ') : h.results[0]}</div>
+                <div className="history-res">{h.mode === 'teams' ? h.results.join(' · ') : h.results.length > 1 ? h.results.map((r, k) => `${k + 1}. ${r}`).join('  ') : h.results[0]}</div>
                 <div className="history-meta">{t.spinId}: {h.id} · {t.localCheck}</div>
               </li>
             ))}

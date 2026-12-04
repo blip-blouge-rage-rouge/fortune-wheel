@@ -17,6 +17,8 @@ interface Opts {
   footer: string;
   /** Шрифт колеса для імен (ФВ-28). */
   font?: FontDef;
+  /** Поділ на команди (ФВ-22): склади й кольори команд. */
+  teams?: { name: string; color: string; members: string[] }[];
   /** Власний фон: колір або зображення (ФВ-27). */
   background?: string;
   backgroundImage?: string;
@@ -97,6 +99,14 @@ export async function drawResultImage(o: Opts): Promise<HTMLCanvasElement> {
   g.fillStyle = C.title; g.font = uiFont(44, 700);
   g.fillText(o.appName, W / 2, titleY);
 
+  if (o.teams) {
+    drawTeams(g, o.teams, { W, top: top - 10, bottom, kicker: o.kicker, C, uiFont, nameFont, wheel: o.wheel, maxWheel: story ? 820 : 620 });
+    g.textAlign = 'center';
+    g.fillStyle = C.foot; g.font = uiFont(28, 400);
+    g.fillText(o.footer, W / 2, footerY);
+    return cv;
+  }
+
   const headerH = multi ? 210 : 230;
   const L = placesLayout(rest.length, bottom - top, headerH, story ? 840 : 680);
   let y = top;
@@ -150,6 +160,60 @@ export async function drawResultImage(o: Opts): Promise<HTMLCanvasElement> {
   g.fillStyle = C.foot; g.font = uiFont(28, 400);
   g.fillText(o.footer, W / 2, footerY);
   return cv;
+}
+
+/** Сітка команд: заголовок команди її кольором, нижче — учасники. Розмір шрифту під найбільшу команду. */
+function drawTeams(
+  g: CanvasRenderingContext2D,
+  teams: { name: string; color: string; members: string[] }[],
+  o: { W: number; top: number; bottom: number; kicker: string; C: { kicker: string; text: string }; uiFont: (px: number, w: number) => string; nameFont: (px: number, w?: number) => string; wheel: HTMLCanvasElement; maxWheel: number },
+) {
+  const k = teams.length;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  // Якщо команд і учасників небагато — зверху колесо, як в інших режимах.
+  const cols0 = k <= 2 ? 2 : k === 3 ? 3 : k <= 4 ? 2 : 3;
+  const rows0 = Math.ceil(k / cols0);
+  const maxM = Math.max(1, ...teams.map((t) => t.members.length));
+  const gridNeed = rows0 * (100 + maxM * 56) + 24 * (rows0 - 1);
+  const free = o.bottom - o.top - 90 - gridNeed;
+  if (free >= 400) {
+    const ws = Math.min(o.maxWheel, free - 64);
+    g.drawImage(o.wheel, (o.W - ws) / 2, o.top + 24, ws, ws);
+    o = { ...o, top: o.top + 24 + ws + 30 };
+  }
+  g.fillStyle = o.C.kicker; g.font = o.uiFont(36, 600);
+  g.fillText(o.kicker.toUpperCase(), o.W / 2, o.top + 20);
+  const cols = k <= 2 ? 2 : k === 3 ? 3 : k <= 4 ? 2 : 3;
+  const rows = Math.ceil(k / cols);
+  const gap = 24, left = 50;
+  const areaTop = o.top + 70;
+  const cellW = (o.W - left * 2 - gap * (cols - 1)) / cols;
+  const maxCellH = (o.bottom - areaTop - gap * (rows - 1)) / rows;
+  const maxMembers = Math.max(1, ...teams.map((t) => t.members.length));
+  const lineH = Math.max(20, Math.min(56, (maxCellH - 100) / maxMembers));
+  const font = Math.max(14, Math.min(40, Math.round(lineH * 0.68)));
+  // Рамки — під вміст найбільшої команди, сітка — по центру вільного місця.
+  const cellH = Math.min(maxCellH, 100 + maxMembers * lineH);
+  const gridTop = areaTop + Math.max(0, (o.bottom - areaTop - (rows * cellH + gap * (rows - 1))) / 2);
+  teams.forEach((team, i) => {
+    const x = left + (i % cols) * (cellW + gap);
+    const y = gridTop + Math.floor(i / cols) * (cellH + gap);
+    g.save();
+    g.lineWidth = 4; g.strokeStyle = team.color;
+    g.beginPath(); g.roundRect(x, y, cellW, cellH, 24); g.stroke();
+    g.restore();
+    g.textAlign = 'left';
+    g.fillStyle = team.color;
+    const head = fitFont(g, `${team.name} · ${team.members.length}`, cellW - 40, 40, 22, 800, (px, w) => o.uiFont(px, w ?? 800));
+    g.font = o.uiFont(head.size, 800);
+    g.fillText(head.text, x + 20, y + 40);
+    g.fillStyle = o.C.text;
+    team.members.forEach((m, j) => {
+      const f = fitFont(g, m, cellW - 40, font, Math.max(12, font - 6), 600, o.nameFont);
+      g.font = o.nameFont(f.size, 600);
+      g.fillText(f.text, x + 20, y + 80 + j * lineH + lineH / 2);
+    });
+  });
 }
 
 export const toPng = (cv: HTMLCanvasElement) =>

@@ -129,7 +129,7 @@ export function parseWheelFile(text: string): ParseResult<WheelFile> {
   const s = (d.settings && typeof d.settings === 'object' ? d.settings : {}) as Record<string, unknown>;
   const settings: WheelFile['settings'] = {};
   if (typeof s.paletteId === 'string') settings.paletteId = s.paletteId;
-  if (s.mode === 'classic' || s.mode === 'yesno' || s.mode === 'multi') settings.mode = s.mode;
+  if (s.mode === 'classic' || s.mode === 'yesno' || s.mode === 'multi' || s.mode === 'teams') settings.mode = s.mode;
   if (typeof s.winners === 'number') settings.winners = Math.max(1, Math.min(MAX_SECTORS, Math.floor(s.winners)));
   if (typeof s.removeAfterWin === 'boolean') settings.removeAfterWin = s.removeAfterWin;
   if (typeof s.durationSec === 'number') settings.durationSec = Math.max(3, Math.min(20, Math.round(s.durationSec)));

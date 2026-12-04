@@ -7,7 +7,8 @@ import { SectorEditor } from './components/SectorEditor';
 import { HistoryList } from './components/HistoryList';
 import { planSpin } from './lib/spin';
 import { randomFloat, randomInt } from './lib/rng';
-import { FAST_SPIN_MS, planSeries, rankElimination, turboTiming, type MultiOrder, type Sector } from './lib/wheel';
+import { FAST_SPIN_MS, planSeries, rankElimination, seriesStyles, turboTiming, type MultiOrder, type Sector } from './lib/wheel';
+import { assignInstant, clampTeams, MAX_TEAMS, teamOfPick } from './lib/teams';
 import { getPalette, sectorColors } from './lib/palettes';
 import { musicStart, musicStop, musicWanted, playFanfare, setAudioLevels, setCustomSound, unlockAudio } from './audio';
 import { Modal } from './components/Modal';
@@ -20,7 +21,7 @@ import { applyTelegramColors, initTelegram, onTelegramLanguage } from './telegra
 import { decodeShare, shareCodeFromHash, type SharePayload } from './lib/io';
 import { drawResultImage, shareOrDownload, toPng, type ImageKind } from './lib/resultImage';
 
-interface Result { labels: string[]; ids: string[]; mode: Mode; variant?: MultiOrder; spinId: string; at: number }
+interface Result { labels: string[]; ids: string[]; mode: Mode; variant?: MultiOrder; spinId: string; at: number; /** Склади команд (ФВ-22). */ teams?: string[][] }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -52,6 +53,8 @@ export default function App() {
   const palette = getPalette(settings.paletteId);
   const colors = useMemo(() => sectorColors(shown.length, palette, shown.map((s) => s.color)), [shown, palette]);
   const labels = useMemo(() => shown.map((s) => s.label), [shown]);
+  /** Кольори команд — з поточної палітри, але яскравіші для заголовків. */
+  const teamColors = useMemo(() => (settings.theme === 'dark' ? ['#f472b6', '#22d3ee', '#a3e635', '#facc15', '#c084fc', '#fb923c', '#60a5fa', '#34d399', '#f87171', '#e879f9'] : ['#be185d', '#0e7490', '#4d7c0f', '#a16207', '#7c3aed', '#c2410c', '#1d4ed8', '#047857', '#b91c1c', '#a21caf']), [settings.theme]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme;
@@ -164,6 +167,50 @@ export default function App() {
     const fullMs = settings.durationSec * 1000;
 
     try {
+      // Поділ на команди (ФВ-22).
+      if (settings.mode === 'teams') {
+        const k = clampTeams(settings.teamsCount, base.length);
+        let teams: Sector[][];
+        if (settings.teamsHow === 'instant') {
+          teams = assignInstant(base, k);
+        } else {
+          teams = Array.from({ length: k }, () => []);
+          let pool = base.slice();
+          const animated = base.length - 1; // останній учасник дістається без обертання
+          const styles = seriesStyles(animated);
+          for (let i = 0; i < animated; i++) {
+            setWorking(pool);
+            setSeriesInfo(t.teamsProgress(i + 1, base.length));
+            await sleep(turbo.current ? 16 : 60);
+            if (cancelled.current) return onCancelled();
+            const target = randomInt(pool.length);
+            const style = styles[i]!;
+            const fastLeft = styles.slice(i).filter((x) => x === 'fast').length;
+            fastLeftRef.current = fastLeft;
+            setCanTurbo(!turbo.current && fastLeft > 2);
+            const tt = style === 'fast' ? (turbo.current as Turbo) : null;
+            const plan = planSpin({ startRotation: wheel.current!.rotation(), sectorCount: pool.length, targetIndex: target, durationMs: tt ? tt.spinMs : style === 'fast' ? Math.min(FAST_SPIN_MS, fullMs) : fullMs, style, rand: randomFloat });
+            if ((await wheel.current!.spin(plan)) === 'cancelled') return onCancelled();
+            const s = pool[target]!;
+            const team = teamOfPick(i, k);
+            teams[team]!.push(s);
+            wheel.current!.highlight(target);
+            if (liveLabel.current) liveLabel.current.textContent = `${t.teamName(team + 1)}: ${s.label}`;
+            await sleep(tt ? tt.pauseMs : i === animated - 1 ? 500 : 700);
+            if (cancelled.current) return onCancelled();
+            pool = pool.filter((x) => x.id !== s.id);
+          }
+          teams[teamOfPick(animated, k)]!.push(pool[0]!);
+        }
+        const names = teams.map((m) => m.map((x) => x.label));
+        const lines = names.map((m, i) => `${t.teamName(i + 1)}: ${m.join(', ')}`);
+        celebrate();
+        setAnnounce(t.resultAnnounce(lines.join('; ')));
+        const spinId = pushHistory({ mode: 'teams', results: lines });
+        setResult({ labels: lines, ids: [], mode: 'teams', teams: names, spinId, at: Date.now() });
+        return;
+      }
+
       if (settings.mode !== 'multi') {
         const target = randomInt(base.length);
         const plan = planSpin({ startRotation: wheel.current!.rotation(), sectorCount: base.length, targetIndex: target, durationMs: fullMs, style: 'intrigue', rand: randomFloat });
@@ -258,15 +305,16 @@ export default function App() {
       const date = new Intl.DateTimeFormat(settings.lang === 'uk' ? 'uk-UA' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(result.at);
       const img = await drawResultImage({
         wheel: cv, theme: settings.theme, kind, appName: t.appName,
-        kicker: result.labels.length > 1 ? (result.variant === 'last' ? t.standings : t.winners) : t.winner, winners: result.labels,
+        kicker: result.teams ? t.teamsTitle : result.labels.length > 1 ? (result.variant === 'last' ? t.standings : t.winners) : t.winner, winners: result.labels,
         firstPlace: t.place(1),
+        teams: result.teams?.map((m, i) => ({ name: t.teamName(i + 1), color: teamColors[i % teamColors.length]!, members: m })),
         font, background: settings.background.kind === 'color' ? settings.background.color : undefined,
         backgroundImage: settings.background.kind === 'image' && bgUrl ? bgUrl : undefined,
         footer: `${date} · ${t.spinId}: ${result.spinId} · ${t.localCheck}`,
       });
       await shareOrDownload(await toPng(img), `koleso-${result.spinId}-${kind}.png`, t.appName);
     } finally { setImgBusy(false); }
-  }, [result, settings.lang, settings.theme, settings.background, bgUrl, font, t]);
+  }, [result, settings.lang, settings.theme, settings.background, bgUrl, font, t, teamColors]);
 
   // Після закриття результату серії повертаємо колесо до основного списку.
   useEffect(() => { if (!result && !spinning) setWorking(null); }, [result, spinning]);
@@ -328,14 +376,33 @@ export default function App() {
             <div className="field">
               <span className="field-label">{t.mode}</span>
               <div className="segmented" role="radiogroup" aria-label={t.mode}>
-                {(['classic', 'yesno', 'multi'] as const).map((m) => (
+                {(['classic', 'yesno', 'multi', 'teams'] as const).map((m) => (
                   <button key={m} role="radio" aria-checked={settings.mode === m} className={settings.mode === m ? 'on' : ''} disabled={spinning}
                     onClick={() => setSettings({ mode: m })}>
-                    {m === 'classic' ? t.modeClassic : m === 'yesno' ? t.modeYesNo : t.modeMulti}
+                    {m === 'classic' ? t.modeClassic : m === 'yesno' ? t.modeYesNo : m === 'multi' ? t.modeMulti : t.modeTeams}
                   </button>
                 ))}
               </div>
             </div>
+            {settings.mode === 'teams' && (
+              <>
+                <label className="field row">
+                  <span className="field-label">{t.teamsCount}</span>
+                  <input type="number" min={2} max={MAX_TEAMS} value={settings.teamsCount} disabled={spinning}
+                    onChange={(e) => setSettings({ teamsCount: Math.max(2, Math.min(MAX_TEAMS, Number(e.target.value) || 2)) })} />
+                </label>
+                <div className="field">
+                  <span className="field-label">{t.teamsHow}</span>
+                  <div className="segmented two" role="radiogroup" aria-label={t.teamsHow}>
+                    {(['spin', 'instant'] as const).map((h) => (
+                      <button key={h} role="radio" aria-checked={settings.teamsHow === h} className={settings.teamsHow === h ? 'on' : ''} disabled={spinning}
+                        onClick={() => setSettings({ teamsHow: h })}>{h === 'spin' ? t.teamsSpin : t.teamsInstant}</button>
+                    ))}
+                  </div>
+                  <p className="muted small">{settings.teamsHow === 'spin' ? t.teamsHintSpin(Math.max(0, sectors.length - 1)) : t.teamsHintInstant}</p>
+                </div>
+              </>
+            )}
             {settings.mode === 'multi' && (
               <div className="field">
                 <span className="field-label">{t.multiOrder}</span>
@@ -357,7 +424,7 @@ export default function App() {
                   onChange={(e) => setSettings({ winners: Math.max(1, Math.min(100, Number(e.target.value) || 1)) })} />
               </label>
             )}
-            {settings.mode !== 'yesno' && !(settings.mode === 'multi' && settings.multiOrder === 'last') && (
+            {settings.mode !== 'yesno' && settings.mode !== 'teams' && !(settings.mode === 'multi' && settings.multiOrder === 'last') && (
               <label className="field row switch">
                 <span className="field-label">{t.removeAfterWin}</span>
                 <input type="checkbox" checked={settings.removeAfterWin} onChange={(e) => setSettings({ removeAfterWin: e.target.checked })} />
@@ -407,10 +474,20 @@ export default function App() {
       {result && (
         <div className="result-backdrop" onClick={closeResult}>
           <div className="result" role="dialog" aria-modal="true" aria-labelledby="result-title" onClick={(e) => e.stopPropagation()}>
-            <p className="result-kicker" id="result-title">{result.labels.length > 1 ? (result.variant === 'last' ? t.standings : t.winners) : t.winner}</p>
-            {result.labels.length > 1 && <p className="place-1">{t.place(1)}</p>}
-            <p className="result-main">{result.labels[0]}</p>
-            {result.labels.length > 1 && (
+            <p className="result-kicker" id="result-title">{result.teams ? t.teamsTitle : result.labels.length > 1 ? (result.variant === 'last' ? t.standings : t.winners) : t.winner}</p>
+            {result.teams && (
+              <div className="teams">
+                {result.teams.map((m, i) => (
+                  <section key={i} className="team" style={{ borderColor: teamColors[i % teamColors.length] }}>
+                    <h3 style={{ color: teamColors[i % teamColors.length] }}>{t.teamName(i + 1)} <span className="muted small">· {m.length}</span></h3>
+                    <ul>{m.map((x, j) => <li key={j}>{x}</li>)}</ul>
+                  </section>
+                ))}
+              </div>
+            )}
+            {!result.teams && result.labels.length > 1 && <p className="place-1">{t.place(1)}</p>}
+            {!result.teams && <p className="result-main">{result.labels[0]}</p>}
+            {!result.teams && result.labels.length > 1 && (
               <ol className="places" start={2} aria-label={t.standings}>
                 {result.labels.slice(1).map((l, i) => (
                   <li key={i} className={i < 2 ? `top top-${i + 2}` : ''}>

@@ -5,7 +5,8 @@ import { addWithLimit, MAX_LABEL, type MultiOrder, type Sector } from './lib/whe
 import type { ThemeName } from './lib/palettes';
 import { detectLang, type Lang } from './i18n';
 
-export type Mode = 'classic' | 'yesno' | 'multi';
+export type Mode = 'classic' | 'yesno' | 'multi' | 'teams';
+export type TeamsHow = 'spin' | 'instant';
 export type MusicMode = 'off' | 'spin' | 'always';
 export type PointerShape = 'triangle' | 'arrow' | 'pin' | 'needle' | 'gem';
 export type SoundKind = 'music' | 'click' | 'fanfare';
@@ -21,6 +22,9 @@ export interface Settings {
   winners: number;
   /** Хто перемагає в серії: перший обраний чи той, хто лишився до останнього (ФВ-20, ред. 1.3). */
   multiOrder: MultiOrder;
+  /** Поділ на команди (ФВ-22). */
+  teamsCount: number;
+  teamsHow: TeamsHow;
   removeAfterWin: boolean;
   durationSec: number;
   sound: boolean;
@@ -86,6 +90,8 @@ export const useStore = create<State>()(
         mode: 'classic',
         winners: 3,
         multiOrder: 'first',
+        teamsCount: 2,
+        teamsHow: 'spin',
         removeAfterWin: true,
         durationSec: 10,
         sound: true,

@@ -4,6 +4,7 @@ import { DICTS } from '../i18n';
 import { MAX_LABEL, MAX_SECTORS, parseList } from '../lib/wheel';
 import { getPalette, sectorColors } from '../lib/palettes';
 import { FileTools } from './FileTools';
+import { TemplatesDialog } from './TemplatesDialog';
 
 /** Керування секторами (ФВ-01, 02, 07, 08, 25). */
 export function SectorEditor({ disabled }: { disabled: boolean }) {
@@ -13,6 +14,7 @@ export function SectorEditor({ disabled }: { disabled: boolean }) {
   const [bulk, setBulk] = useState('');
   const [dedupe, setDedupe] = useState(true);
   const [msg, setMsg] = useState('');
+  const [tplOpen, setTplOpen] = useState(false);
   const colors = sectorColors(sectors.length, getPalette(settings.paletteId), sectors.map((s) => s.color));
 
   const add = (labels: string[]) => {
@@ -30,6 +32,9 @@ export function SectorEditor({ disabled }: { disabled: boolean }) {
         <input value={one} onChange={(e) => setOne(e.target.value)} maxLength={MAX_LABEL} placeholder={t.addPlaceholder} disabled={disabled} aria-label={t.addPlaceholder} />
         <button type="submit" className="btn" disabled={disabled || !one.trim()}>{t.add}</button>
       </form>
+
+      <button className="btn ghost tpl-open" onClick={() => setTplOpen(true)} disabled={disabled}>✦ {t.templates}</button>
+      {tplOpen && <TemplatesDialog onClose={() => setTplOpen(false)} />}
 
       <details className="sub">
         <summary>{t.pasteList}</summary>

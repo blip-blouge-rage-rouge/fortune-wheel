@@ -129,6 +129,11 @@ const uk = {
   preview: 'Попередній перегляд',
   found: (n: number) => `Знайдено: ${n}`,
   overLimit: (n: number) => `Не вміститься в ліміт 100: ${n}`,
+  /** Попередження перед «Додати до поточних» (ліміт 100 секторів). */
+  addLimit: (room: number, total: number) => (room <= 0
+    ? 'На колесі вже 100 секторів — додати не можна, можна лише замінити.'
+    : `Додадуться лише перші ${room} з ${total} — на колесі максимум 100 секторів.`),
+  replaceLimit: (total: number) => `Замінити можна максимум 100 секторами — додадуться перші 100 з ${total}.`,
   addToCurrent: 'Додати до поточних',
   replaceAll: 'Замінити всі',
   cancel: 'Скасувати',
@@ -284,6 +289,10 @@ const en: Dict = {
   preview: 'Preview',
   found: (n) => `Found: ${n}`,
   overLimit: (n) => `Won't fit into the 100 limit: ${n}`,
+  addLimit: (room, total) => (room <= 0
+    ? 'The wheel already has 100 sectors — you can only replace them.'
+    : `Only the first ${room} of ${total} will be added — the wheel holds 100 sectors max.`),
+  replaceLimit: (total) => `A wheel holds 100 sectors max — the first 100 of ${total} will be used.`,
   addToCurrent: 'Add to current',
   replaceAll: 'Replace all',
   cancel: 'Cancel',

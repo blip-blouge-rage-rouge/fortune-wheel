@@ -137,8 +137,8 @@ function TableImport({ name, table, onClose, onAdd, onReplace }: { name: string;
         {values.slice(0, 8).map((v, i) => <li key={i}>{v}</li>)}
         {values.length > 8 && <li className="muted">…</li>}
       </ol>
-      {overflowAdd > 0 && <p className="error">{t.addToCurrent}: {t.overLimit(overflowAdd)}</p>}
-      {overflowReplace > 0 && <p className="error">{t.replaceAll}: {t.overLimit(overflowReplace)}</p>}
+      {overflowAdd > 0 && <p className="warn">{t.addLimit(MAX_SECTORS - sectors.length, values.length)}</p>}
+      {overflowReplace > 0 && <p className="warn">{t.replaceLimit(values.length)}</p>}
       <div className="row-between wrap">
         <button className="btn ghost" onClick={onClose}>{t.cancel}</button>
         <div className="btn-group">

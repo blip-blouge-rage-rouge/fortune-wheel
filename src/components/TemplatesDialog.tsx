@@ -37,7 +37,7 @@ export function TemplatesDialog({ onClose }: { onClose: () => void }) {
         {items.slice(0, 8).map((v, i) => <li key={i}>{v}</li>)}
         {items.length > 8 && <li className="muted">…</li>}
       </ol>
-      {overflow > 0 && <p className="error">{t.addToCurrent}: {t.overLimit(overflow)}</p>}
+      {overflow > 0 && <p className="warn">{t.addLimit(MAX_SECTORS - sectors.length, items.length)}</p>}
       <div className="row-between wrap">
         <button className="btn ghost" onClick={onClose}>{t.cancel}</button>
         <div className="btn-group">

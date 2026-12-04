@@ -146,7 +146,7 @@ button, input, textarea { font: inherit; color: inherit; }
 .modal p { margin: 8px 0; }
 .modal select { min-height: 44px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); padding: 0 10px; color: var(--text); }
 .modal .inline { display: flex; margin: 8px 0; }
-.preview { margin: 4px 0 12px; padding-left: 24px; background: var(--surface-2); border-radius: 10px; padding-top: 8px; padding-bottom: 8px; max-height: 240px; overflow: auto; }
+.preview { list-style-position: inside; margin: 4px 0 12px; padding-left: 12px; padding-right: 12px; background: var(--surface-2); border-radius: 10px; padding-top: 8px; padding-bottom: 8px; max-height: 240px; overflow: auto; }
 .row-between.wrap { flex-wrap: wrap; }
 .modal .row-between { margin-top: 14px; }
 .modal .row-between.wrap .btn-group { margin-left: auto; }
@@ -211,3 +211,6 @@ button, input, textarea { font: inherit; color: inherit; }
 .pair .muted { font-size: 13px; }
 .pair-value { font-family: var(--wheel-font, inherit); font-size: 22px; overflow-wrap: anywhere; }
 .wheel-grid .mw:last-child:nth-child(odd) { grid-column: 1 / -1; width: calc(50% - 5px); justify-self: center; }
+.warn { margin: 6px 0; font-size: 14px; color: #fbbf24; }
+[data-theme='light'] .warn { color: #92400e; }
+.preview li { overflow-wrap: anywhere; }

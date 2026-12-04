@@ -5,6 +5,7 @@ import { MAX_LABEL, MAX_SECTORS, parseList } from '../lib/wheel';
 import { getPalette, sectorColors } from '../lib/palettes';
 import { FileTools } from './FileTools';
 import { TemplatesDialog } from './TemplatesDialog';
+import { detectTemplate } from '../lib/templates';
 
 /** Керування секторами (ФВ-01, 02, 07, 08, 25). */
 export function SectorEditor({ disabled }: { disabled: boolean }) {
@@ -23,6 +24,7 @@ export function SectorEditor({ disabled }: { disabled: boolean }) {
   const [dedupe, setDedupe] = useState(true);
   const [msg, setMsg] = useState('');
   const [tplOpen, setTplOpen] = useState(false);
+  const onWheel = useMemo(() => detectTemplate(sectors.map((s) => s.label)), [sectors]);
   const colors = sectorColors(sectors.length, getPalette(settings.paletteId), sectors.map((s) => s.color));
 
   const add = (labels: string[]) => {
@@ -63,6 +65,11 @@ export function SectorEditor({ disabled }: { disabled: boolean }) {
       </form>
 
       <button className="btn ghost tpl-open" onClick={() => setTplOpen(true)} disabled={disabled}>✦ {t.templates}</button>
+      {onWheel && (
+        <p className="tpl-badge" role="status">
+          ✦ {t.templateOnWheel}: <strong>{onWheel.template.name[settings.lang]}</strong>{onWheel.template.hasCount ? ` (1–${onWheel.n})` : ''}
+        </p>
+      )}
       {tplOpen && <TemplatesDialog onClose={() => setTplOpen(false)} />}
 
       <details className="sub">

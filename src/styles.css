@@ -214,3 +214,26 @@ button, input, textarea { font: inherit; color: inherit; }
 .warn { margin: 6px 0; font-size: 14px; color: #fbbf24; }
 [data-theme='light'] .warn { color: #92400e; }
 .preview li { overflow-wrap: anywhere; }
+.tpl { position: relative; }
+.tpl-check { position: absolute; top: 6px; right: 8px; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--accent-text); display: grid; place-items: center; font-size: 13px; font-weight: 800; }
+.tpl-now { font-size: 11px; font-weight: 700; color: #22d3ee; }
+[data-theme='light'] .tpl-now { color: #0e7490; }
+.tpl-badge { margin: 2px 0 8px; padding: 8px 12px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 14%, var(--surface-2)); border: 1px solid var(--accent); font-size: 14px; }
+.modal.guide { max-width: 520px; display: flex; flex-direction: column; height: min(680px, calc(100vh - 40px)); overflow: hidden; }
+.guide-count { font-size: 13px; color: var(--muted); font-weight: 600; }
+.guide-page { flex: 1; min-height: 0; overflow: auto; animation: guideIn 0.25s ease; }
+.guide-page h2 { font-size: 22px; margin: 4px 0 10px; }
+.guide-page p, .guide-page li { line-height: 1.55; }
+.guide-page ul { padding-left: 20px; margin: 8px 0; display: grid; gap: 6px; }
+.guide-icon { font-size: 44px; line-height: 1; margin-top: 4px; }
+.guide-keys { border-collapse: collapse; width: 100%; margin: 8px 0; }
+.guide-keys td { padding: 8px 6px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+kbd { display: inline-block; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border); border-bottom-width: 3px; background: var(--surface-2); font-family: var(--font-mono, ui-monospace, monospace); font-size: 13px; white-space: nowrap; }
+.guide-dots { display: flex; justify-content: center; gap: 6px; margin: 14px 0 10px; flex-wrap: wrap; }
+.dot { -webkit-appearance: none; appearance: none; padding: 0; margin: 0; width: 10px; height: 10px; border-radius: 50%; border: 0; background: var(--border); cursor: pointer; }
+.dot.on { background: var(--accent); width: 24px; border-radius: 6px; }
+.guide-nav { display: flex; justify-content: space-between; gap: 10px; }
+.guide-nav .btn { flex: 1; }
+.guide-hide { display: flex; justify-content: center; margin-top: 12px; }
+@keyframes guideIn { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .guide-page { animation: none; } }

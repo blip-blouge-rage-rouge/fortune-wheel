@@ -108,3 +108,20 @@ export const TEMPLATES: Template[] = [
     items: (lang) => (lang === 'uk' ? 'АБВГҐДЕЄЖЗИІЇЙКЛМНОПРСТУФХЦЧШЩЮЯ' : 'ABCDEFGHIJKLMNOPQRSTUVWXYZ').split(''),
   },
 ];
+
+/**
+ * Який шаблон зараз на колесі: сектори точно збігаються з шаблоном (будь-якою мовою).
+ * Якщо сектори змінили — повертає null, тож позначка зникає сама.
+ */
+export function detectTemplate(labels: readonly string[]): { template: Template; n: number } | null {
+  if (labels.length < 2) return null;
+  // Конкретні шаблони перевіряємо раніше за «Числа від 1 до N» (щоб 1–6 був «Кубиком»).
+  const ordered = [...TEMPLATES.filter((x) => !x.hasCount), ...TEMPLATES.filter((x) => x.hasCount)];
+  for (const template of ordered) {
+    for (const lang of ['uk', 'en'] as const) {
+      const items = template.items(lang, labels.length);
+      if (items.length === labels.length && items.every((v, i) => v === labels[i])) return { template, n: labels.length };
+    }
+  }
+  return null;
+}

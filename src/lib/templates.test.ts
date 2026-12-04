@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { numbers, TEMPLATES } from './templates';
+import { detectTemplate, numbers, TEMPLATES } from './templates';
 import { MAX_LABEL, MAX_SECTORS } from './wheel';
 
 describe('шаблони (ФВ-05)', () => {
@@ -25,5 +25,14 @@ describe('шаблони (ФВ-05)', () => {
     const uk = TEMPLATES.find((t) => t.id === 'letters')!.items('uk', 0);
     expect(uk).toHaveLength(32);
     for (const ch of ['Ґ', 'Є', 'І', 'Ї']) expect(uk).toContain(ch);
+  });
+
+  it('визначає шаблон на колесі за вмістом і «забуває», якщо сектори змінили', () => {
+    expect(detectTemplate(numbers(20))).toMatchObject({ template: { id: 'numbers' }, n: 20 });
+    expect(detectTemplate(numbers(6))?.template.id).toBe('dice');
+    const food = TEMPLATES.find((x) => x.id === 'food')!.items('en', 0);
+    expect(detectTemplate(food)?.template.id).toBe('food');
+    expect(detectTemplate([...food, 'Борщ ще раз'])).toBeNull();
+    expect(detectTemplate(['Аня', 'Богдан'])).toBeNull();
   });
 });

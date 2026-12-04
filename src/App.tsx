@@ -13,6 +13,7 @@ import { getPalette, sectorColors } from './lib/palettes';
 import { musicStart, musicStop, musicWanted, playFanfare, setAudioLevels, setCustomSound, unlockAudio } from './audio';
 import { Modal } from './components/Modal';
 import { UpdateToast } from './components/UpdateToast';
+import { GuideDialog } from './components/GuideDialog';
 import { AppearanceCard } from './components/AppearanceCard';
 import { useAssets } from './assets';
 import { getBlob } from './lib/blobStore';
@@ -48,6 +49,8 @@ export default function App() {
   // Під час серії колесо показує робочу копію секторів.
   const [working, setWorking] = useState<Sector[] | null>(null);
   const [notice, setNotice] = useState('');
+  /** Довідка при запуску (поки не вимкнено) і за кнопкою «?». */
+  const [guideOpen, setGuideOpen] = useState(() => useStore.getState().settings.showGuide);
   const cancelled = useRef(false);
   type Turbo = { spinMs: number; pauseMs: number } | null;
   const turbo = useRef<Turbo>(null);
@@ -379,6 +382,7 @@ export default function App() {
       <header className="topbar">
         <h1 className="logo"><img className="logo-img" src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width={32} height={32} />{t.appName}</h1>
         <div className="topbar-actions">
+          <button className="chip" onClick={() => setGuideOpen(true)} aria-label={t.help} title={t.help}>?</button>
           <button className="chip" onClick={() => setSettings({ sound: !settings.sound })} aria-pressed={settings.sound} aria-label={t.sound}>
             {settings.sound ? '🔊' : '🔇'}
           </button>
@@ -526,6 +530,7 @@ export default function App() {
       </footer>
 
       <div className="sr-only" aria-live="assertive">{announce}</div>
+      {guideOpen && <GuideDialog onClose={() => setGuideOpen(false)} />}
       <UpdateToast busy={spinning} touched={touchedRef.current || spinning || !!result} />
 
       {result && (

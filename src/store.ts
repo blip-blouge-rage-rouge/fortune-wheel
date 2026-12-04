@@ -38,6 +38,8 @@ export interface Settings {
   hasLogo: boolean;
   background: Background;
   customSounds: Partial<Record<SoundKind, string>>;
+  /** Показувати довідку при запуску. */
+  showGuide: boolean;
 }
 
 export interface HistoryEntry {
@@ -129,6 +131,7 @@ export const useStore = create<State>()(
         hasLogo: false,
         background: { kind: 'none', color: '#1a0b2e' },
         customSounds: {},
+        showGuide: true,
       },
       history: [],
       lastRemoved: [],

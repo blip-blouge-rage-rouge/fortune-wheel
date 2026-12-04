@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { isFirstRun, useStore, type Mode } from './store';
+import { allWheels, isFirstRun, MAX_WHEELS, useStore, type Mode } from './store';
 import { DICTS } from './i18n';
 import { WheelCanvas, type WheelHandle } from './components/WheelCanvas';
 import { SectorEditor } from './components/SectorEditor';
@@ -21,12 +21,20 @@ import { applyTelegramColors, initTelegram, onTelegramLanguage } from './telegra
 import { decodeShare, shareCodeFromHash, type SharePayload } from './lib/io';
 import { drawResultImage, shareOrDownload, toPng, type ImageKind } from './lib/resultImage';
 
-interface Result { labels: string[]; ids: string[]; mode: Mode; variant?: MultiOrder; spinId: string; at: number; /** Склади команд (ФВ-22). */ teams?: string[][] }
+interface Result { labels: string[]; ids: string[]; mode: Mode; variant?: MultiOrder; spinId: string; at: number; /** Склади команд (ФВ-22). */ teams?: string[][]; /** Результати коліс (ФВ-23). */ pairs?: { name: string; value: string }[] }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export default function App() {
   const { sectors, settings, lastRemoved, setSettings, removeWinners, undoRemove, pushHistory, replaceSectors } = useStore();
+  const extraWheels = useStore((s) => s.extraWheels);
+  const mainName = useStore((s) => s.mainName);
+  const addWheel = useStore((s) => s.addWheel);
+  const multiWheel = settings.mode === 'multiwheel';
+  const wheelsList = useMemo(() => allWheels({ sectors, extraWheels, mainName }), [sectors, extraWheels, mainName]);
+  /** Посилання на колеса й підписи під ними в режимі «Кілька коліс» (ФВ-23). */
+  const multiRefs = useMemo(() => Array.from({ length: MAX_WHEELS }, () => createRef<WheelHandle>()), []);
+  const multiLive = useMemo(() => Array.from({ length: MAX_WHEELS }, () => createRef<HTMLDivElement>()), []);
   const t = DICTS[settings.lang];
   const { logo, bgUrl } = useAssets();
   const font = getFont(settings.fontId);
@@ -63,6 +71,11 @@ export default function App() {
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg);
     applyTelegramColors(bg);
   }, [settings.theme, settings.lang]);
+
+  // У режимі «Кілька коліс» має бути щонайменше 2 колеса.
+  useEffect(() => {
+    if (multiWheel && useStore.getState().extraWheels.length === 0) addWheel(Array.from({ length: 4 }, (_, k) => `${t.wheelName(2)} · ${k + 1}`));
+  }, [multiWheel]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Оформлення (ФВ-26, 27, 51): лого, фон і власні звуки підвантажуються з пристрою.
   useEffect(() => {
@@ -137,6 +150,7 @@ export default function App() {
     if (!result) return;
     if (result.mode !== 'yesno' && settings.removeAfterWin && result.ids.length) removeWinners(result.ids);
     wheel.current?.highlight(null);
+    multiRefs.forEach((r) => r.current?.highlight(null));
     setResult(null);
   }, [result, settings.removeAfterWin, removeWinners]);
 
@@ -144,7 +158,8 @@ export default function App() {
   const emergencyStop = useCallback(() => {
     cancelled.current = true;
     wheel.current?.stop();
-  }, []);
+    multiRefs.forEach((r) => r.current?.stop());
+  }, [multiRefs]);
 
   const onCancelled = useCallback(() => {
     setWorking(null);
@@ -152,12 +167,17 @@ export default function App() {
     setAnnounce(t.stopped);
   }, [t]);
 
-  const spin = useCallback(async () => {
+  const spin = useCallback(async (only?: number) => {
     if (spinning) return;
     unlockAudio();
     if (result) closeResult();
     const base = settings.mode === 'yesno' ? yesNo : useStore.getState().sectors;
-    if (base.length < 2) { setError(t.needTwo); return; }
+    const mw = settings.mode === 'multiwheel'
+      ? allWheels(useStore.getState()).map((w, i) => ({ ...w, i })).filter((w) => only === undefined || w.i === only)
+      : [];
+    if (settings.mode === 'multiwheel' ? mw.some((w) => w.sectors.length < 2) : base.length < 2) {
+      setError(settings.mode === 'multiwheel' ? t.needTwoEach : t.needTwo); return;
+    }
     setError('');
     setNotice('');
     cancelled.current = false;
@@ -167,6 +187,24 @@ export default function App() {
     const fullMs = settings.durationSec * 1000;
 
     try {
+      // Кілька коліс одночасно (ФВ-23): кожне зі своїм результатом, обраним заздалегідь.
+      if (settings.mode === 'multiwheel') {
+        const targets = mw.map((w) => randomInt(w.sectors.length));
+        const outcomes = await Promise.all(mw.map((w, k) => {
+          const h = multiRefs[w.i]!.current!;
+          return h.spin(planSpin({ startRotation: h.rotation(), sectorCount: w.sectors.length, targetIndex: targets[k]!, durationMs: fullMs, style: 'intrigue', rand: randomFloat }));
+        }));
+        if (outcomes.includes('cancelled')) return onCancelled();
+        mw.forEach((w, k) => multiRefs[w.i]!.current!.highlight(targets[k]!));
+        const pairs = mw.map((w, k) => ({ name: w.name || t.wheelName(w.i + 1), value: w.sectors[targets[k]!]!.label, id: w.sectors[targets[k]!]!.id }));
+        const lines = pairs.map((p) => `${p.name}: ${p.value}`);
+        celebrate();
+        setAnnounce(t.resultAnnounce(lines.join('; ')));
+        const spinId = pushHistory({ mode: 'multiwheel', results: lines });
+        setResult({ labels: lines, ids: pairs.map((p) => p.id), mode: 'multiwheel', pairs: pairs.map(({ name, value }) => ({ name, value })), spinId, at: Date.now() });
+        return;
+      }
+
       // Поділ на команди (ФВ-22).
       if (settings.mode === 'teams') {
         const k = clampTeams(settings.teamsCount, base.length);
@@ -278,7 +316,7 @@ export default function App() {
       setCanTurbo(false);
       setSeriesInfo('');
     }
-  }, [spinning, result, closeResult, settings, yesNo, t, celebrate, pushHistory, onCancelled]);
+  }, [spinning, result, closeResult, settings, yesNo, t, celebrate, pushHistory, onCancelled, multiRefs]);
 
   // Колесо з посилання (ФВ-32): #w=… у адресі.
   const [pendingShare, setPendingShare] = useState<SharePayload | null>(null);
@@ -298,23 +336,25 @@ export default function App() {
   /** Картинка з результатом (ФВ-34). */
   const [imgBusy, setImgBusy] = useState(false);
   const saveImage = useCallback(async (kind: ImageKind) => {
-    const cv = wheel.current?.canvas();
+    const cv = wheel.current?.canvas() ?? multiRefs[0]?.current?.canvas();
     if (!cv || !result) return;
     setImgBusy(true);
     try {
       const date = new Intl.DateTimeFormat(settings.lang === 'uk' ? 'uk-UA' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(result.at);
       const img = await drawResultImage({
         wheel: cv, theme: settings.theme, kind, appName: t.appName,
-        kicker: result.teams ? t.teamsTitle : result.labels.length > 1 ? (result.variant === 'last' ? t.standings : t.winners) : t.winner, winners: result.labels,
+        kicker: result.pairs ? t.resultsTitle : result.teams ? t.teamsTitle : result.labels.length > 1 ? (result.variant === 'last' ? t.standings : t.winners) : t.winner, winners: result.labels,
         firstPlace: t.place(1),
         teams: result.teams?.map((m, i) => ({ name: t.teamName(i + 1), color: teamColors[i % teamColors.length]!, members: m })),
+        pairs: result.pairs,
+        wheels: result.pairs ? multiRefs.slice(0, wheelsList.length).map((r) => r.current?.canvas()).filter((c): c is HTMLCanvasElement => !!c) : undefined,
         font, background: settings.background.kind === 'color' ? settings.background.color : undefined,
         backgroundImage: settings.background.kind === 'image' && bgUrl ? bgUrl : undefined,
         footer: `${date} · ${t.spinId}: ${result.spinId} · ${t.localCheck}`,
       });
       await shareOrDownload(await toPng(img), `koleso-${result.spinId}-${kind}.png`, t.appName);
     } finally { setImgBusy(false); }
-  }, [result, settings.lang, settings.theme, settings.background, bgUrl, font, t, teamColors]);
+  }, [result, settings.lang, settings.theme, settings.background, bgUrl, font, t, teamColors, multiRefs, wheelsList.length]);
 
   // Після закриття результату серії повертаємо колесо до основного списку.
   useEffect(() => { if (!result && !spinning) setWorking(null); }, [result, spinning]);
@@ -353,12 +393,28 @@ export default function App() {
 
       <main className="layout">
         <section className="stage" aria-label={t.appName}>
-          <WheelCanvas ref={wheel} labels={labels} colors={colors} theme={settings.theme} fontId={settings.fontId} pointer={settings.pointer} logo={logo} liveLabel={liveLabel} ariaLabel={`${t.appName}: ${labels.length}`} />
-          <div className="live-label" ref={liveLabel} aria-hidden="true" />
+          {multiWheel ? (
+            <div className="wheel-grid">
+              {wheelsList.map((w, i) => (
+                <div className="mw" key={w.id}>
+                  <div className="mw-name">{w.name || t.wheelName(i + 1)}</div>
+                  <WheelCanvas ref={multiRefs[i]} labels={w.sectors.map((s) => s.label)} colors={sectorColors(w.sectors.length, palette, w.sectors.map((s) => s.color))}
+                    theme={settings.theme} fontId={settings.fontId} pointer={settings.pointer} logo={logo} liveLabel={multiLive[i]!} ariaLabel={`${w.name || t.wheelName(i + 1)}: ${w.sectors.length}`} />
+                  <div className="live-label mw-live" ref={multiLive[i]} aria-hidden="true" />
+                  <button className="btn ghost mw-spin" onClick={() => void spin(i)} disabled={spinning}>{t.spinOne}</button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <>
+              <WheelCanvas ref={wheel} labels={labels} colors={colors} theme={settings.theme} fontId={settings.fontId} pointer={settings.pointer} logo={logo} liveLabel={liveLabel} ariaLabel={`${t.appName}: ${labels.length}`} />
+              <div className="live-label" ref={liveLabel} aria-hidden="true" />
+            </>
+          )}
           <div className="series-info" aria-hidden="true">{seriesInfo}</div>
           {spinning
             ? <button className="spin-btn stop" onClick={emergencyStop}>■ {t.stop}</button>
-            : <button className="spin-btn" onClick={() => void spin()}>{t.spin}</button>}
+            : <button className="spin-btn" onClick={() => void spin()}>{multiWheel ? t.spinAll : t.spin}</button>}
           {canTurbo && spinning && (
             <button className="link-btn" onClick={() => { turbo.current = turboTiming(fastLeftRef.current); setCanTurbo(false); }}>⏩ {t.turbo}</button>
           )}
@@ -376,14 +432,15 @@ export default function App() {
             <div className="field">
               <span className="field-label">{t.mode}</span>
               <div className="segmented" role="radiogroup" aria-label={t.mode}>
-                {(['classic', 'yesno', 'multi', 'teams'] as const).map((m) => (
+                {(['classic', 'yesno', 'multi', 'teams', 'multiwheel'] as const).map((m) => (
                   <button key={m} role="radio" aria-checked={settings.mode === m} className={settings.mode === m ? 'on' : ''} disabled={spinning}
                     onClick={() => setSettings({ mode: m })}>
-                    {m === 'classic' ? t.modeClassic : m === 'yesno' ? t.modeYesNo : m === 'multi' ? t.modeMulti : t.modeTeams}
+                    {m === 'classic' ? t.modeClassic : m === 'yesno' ? t.modeYesNo : m === 'multi' ? t.modeMulti : m === 'teams' ? t.modeTeams : t.modeMultiWheel}
                   </button>
                 ))}
               </div>
             </div>
+            {multiWheel && <p className="muted small">{t.multiWheelHint}</p>}
             {settings.mode === 'teams' && (
               <>
                 <label className="field row">
@@ -474,7 +531,7 @@ export default function App() {
       {result && (
         <div className="result-backdrop" onClick={closeResult}>
           <div className="result" role="dialog" aria-modal="true" aria-labelledby="result-title" onClick={(e) => e.stopPropagation()}>
-            <p className="result-kicker" id="result-title">{result.teams ? t.teamsTitle : result.labels.length > 1 ? (result.variant === 'last' ? t.standings : t.winners) : t.winner}</p>
+            <p className="result-kicker" id="result-title">{result.pairs ? t.resultsTitle : result.teams ? t.teamsTitle : result.labels.length > 1 ? (result.variant === 'last' ? t.standings : t.winners) : t.winner}</p>
             {result.teams && (
               <div className="teams">
                 {result.teams.map((m, i) => (
@@ -485,9 +542,16 @@ export default function App() {
                 ))}
               </div>
             )}
-            {!result.teams && result.labels.length > 1 && <p className="place-1">{t.place(1)}</p>}
-            {!result.teams && <p className="result-main">{result.labels[0]}</p>}
-            {!result.teams && result.labels.length > 1 && (
+            {result.pairs && (
+              <div className="pairs">
+                {result.pairs.map((p, i) => (
+                  <div key={i} className="pair"><span className="muted">{p.name}</span><strong className="pair-value">{p.value}</strong></div>
+                ))}
+              </div>
+            )}
+            {!result.teams && !result.pairs && result.labels.length > 1 && <p className="place-1">{t.place(1)}</p>}
+            {!result.teams && !result.pairs && <p className="result-main">{result.labels[0]}</p>}
+            {!result.teams && !result.pairs && result.labels.length > 1 && (
               <ol className="places" start={2} aria-label={t.standings}>
                 {result.labels.slice(1).map((l, i) => (
                   <li key={i} className={i < 2 ? `top top-${i + 2}` : ''}>

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useStore } from '../store';
+import { selectActiveSectors, useStore } from '../store';
 import { DICTS } from '../i18n';
 import { Modal } from './Modal';
 import { TEMPLATES } from '../lib/templates';
@@ -7,7 +7,8 @@ import { MAX_SECTORS } from '../lib/wheel';
 
 /** Вибір готового шаблону (ФВ-05): замінити сектори або додати до поточних. */
 export function TemplatesDialog({ onClose }: { onClose: () => void }) {
-  const { sectors, settings, addLabels, replaceSectors } = useStore();
+  const { settings, addLabels, replaceSectors } = useStore();
+  const sectors = useStore(selectActiveSectors);
   const t = DICTS[settings.lang];
   const [id, setId] = useState(TEMPLATES[0]!.id);
   const [n, setN] = useState(20);

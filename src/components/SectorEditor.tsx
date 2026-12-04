@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { useStore } from '../store';
+import { useMemo, useState } from 'react';
+import { allWheels, activeWheelIndex, MAX_WHEELS, selectActiveSectors, useStore } from '../store';
 import { DICTS } from '../i18n';
 import { MAX_LABEL, MAX_SECTORS, parseList } from '../lib/wheel';
 import { getPalette, sectorColors } from '../lib/palettes';
@@ -8,7 +8,15 @@ import { TemplatesDialog } from './TemplatesDialog';
 
 /** Керування секторами (ФВ-01, 02, 07, 08, 25). */
 export function SectorEditor({ disabled }: { disabled: boolean }) {
-  const { sectors, settings, addLabels, updateSector, removeSector, moveSector, shuffle, clear } = useStore();
+  const { settings, addLabels, updateSector, removeSector, moveSector, shuffle, clear, addWheel, removeWheel, renameWheel, setEditWheel } = useStore();
+  const sectors = useStore(selectActiveSectors);
+  // Окремі стабільні значення зі сховища: новий масив у селекторі викликав би безкінечне перемальовування.
+  const main = useStore((s) => s.sectors);
+  const extraWheels = useStore((s) => s.extraWheels);
+  const mainName = useStore((s) => s.mainName);
+  const wheels = useMemo(() => allWheels({ sectors: main, extraWheels, mainName }), [main, extraWheels, mainName]);
+  const active = useStore((s) => activeWheelIndex(s));
+  const multi = settings.mode === 'multiwheel';
   const t = DICTS[settings.lang];
   const [one, setOne] = useState('');
   const [bulk, setBulk] = useState('');
@@ -27,6 +35,27 @@ export function SectorEditor({ disabled }: { disabled: boolean }) {
       <summary>
         {t.sectors} <span className={`counter ${sectors.length >= MAX_SECTORS ? 'full' : ''}`}>{sectors.length}/{MAX_SECTORS}</span>
       </summary>
+
+ {multi && (
+        <div className="wheel-tabs">
+          <div className="tabs" role="tablist" aria-label={t.modeMultiWheel}>
+            {wheels.map((w, i) => (
+              <button key={w.id} role="tab" aria-selected={active === i} className={`tab ${active === i ? 'on' : ''}`} onClick={() => setEditWheel(i)} disabled={disabled}>
+                {w.name || t.wheelName(i + 1)} <span className="muted small">{w.sectors.length}</span>
+              </button>
+            ))}
+            {wheels.length < MAX_WHEELS && (
+              <button className="tab add" onClick={() => addWheel(Array.from({ length: 4 }, (_, k) => `${t.wheelName(wheels.length + 1)} · ${k + 1}`))} disabled={disabled}>+ {t.addWheel}</button>
+            )}
+          </div>
+          <div className="add-row">
+            <input value={wheels[active]?.name ?? ''} maxLength={30} placeholder={`${t.wheelNamePh}: ${t.wheelName(active + 1)}`} aria-label={t.wheelNamePh}
+              onChange={(e) => renameWheel(active, e.target.value)} disabled={disabled} />
+            {active > 0 && <button className="icon-btn danger" title={t.removeWheel} aria-label={t.removeWheel} disabled={disabled}
+              onClick={() => { if (confirm(`${t.removeWheel}?`)) removeWheel(active); }}>🗑</button>}
+          </div>
+        </div>
+      )}
 
       <form className="add-row" onSubmit={(e) => { e.preventDefault(); const v = one.trim(); if (v) { add([v]); setOne(''); } }}>
         <input value={one} onChange={(e) => setOne(e.target.value)} maxLength={MAX_LABEL} placeholder={t.addPlaceholder} disabled={disabled} aria-label={t.addPlaceholder} />

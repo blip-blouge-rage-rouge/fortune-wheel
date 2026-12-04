@@ -19,6 +19,9 @@ interface Opts {
   font?: FontDef;
   /** Поділ на команди (ФВ-22): склади й кольори команд. */
   teams?: { name: string; color: string; members: string[] }[];
+  /** «Кілька коліс» (ФВ-23): результат кожного колеса і їхні зображення. */
+  pairs?: { name: string; value: string }[];
+  wheels?: HTMLCanvasElement[];
   /** Власний фон: колір або зображення (ФВ-27). */
   background?: string;
   backgroundImage?: string;
@@ -98,6 +101,45 @@ export async function drawResultImage(o: Opts): Promise<HTMLCanvasElement> {
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillStyle = C.title; g.font = uiFont(44, 700);
   g.fillText(o.appName, W / 2, titleY);
+
+  if (o.pairs) {
+    const n = o.pairs.length;
+    // Колеса — сіткою 2×N згори, нижче — результат кожного.
+    const listH = n * (story ? 130 : 110);
+    const ws = o.wheels ?? [];
+    const cols = 2, rows = Math.ceil(ws.length / cols);
+    const gap = 24;
+    const availW = W - 120;
+    const cell = Math.min((availW - gap) / cols, (bottom - top - listH - 80 - gap * (rows - 1)) / Math.max(1, rows));
+    let y = top;
+    if (ws.length && cell >= 160) {
+      ws.forEach((c, i) => {
+        const r = Math.floor(i / cols), col = i % cols;
+        const rowCount = Math.min(cols, ws.length - r * cols);
+        const x0 = (W - (rowCount * cell + (rowCount - 1) * gap)) / 2;
+        g.drawImage(c, x0 + col * (cell + gap), y + r * (cell + gap), cell, cell);
+      });
+      y += rows * cell + (rows - 1) * gap + 30;
+    }
+    g.fillStyle = C.kicker; g.font = uiFont(36, 600);
+    g.fillText(o.kicker.toUpperCase(), W / 2, y + 20);
+    y += 70;
+    const rowH = Math.min(story ? 130 : 110, (bottom - y) / n);
+    o.pairs.forEach((p, i) => {
+      const cy = y + i * rowH;
+      g.fillStyle = C.kicker; g.font = uiFont(Math.round(rowH * 0.24), 600);
+      g.fillText(p.name, W / 2, cy + rowH * 0.22);
+      g.save(); g.fillStyle = C.text;
+      if (o.theme === 'dark') { g.shadowColor = C.glow; g.shadowBlur = 20; }
+      const f = fitFont(g, p.value, W - 120, Math.round(rowH * 0.48), 24, 800, nameFont);
+      g.font = nameFont(f.size, 800);
+      g.fillText(f.text, W / 2, cy + rowH * 0.62);
+      g.restore();
+    });
+    g.fillStyle = C.foot; g.font = uiFont(28, 400);
+    g.fillText(o.footer, W / 2, footerY);
+    return cv;
+  }
 
   if (o.teams) {
     drawTeams(g, o.teams, { W, top: top - 10, bottom, kicker: o.kicker, C, uiFont, nameFont, wheel: o.wheel, maxWheel: story ? 820 : 620 });

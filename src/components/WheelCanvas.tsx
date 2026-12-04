@@ -139,7 +139,9 @@ export const WheelCanvas = forwardRef<WheelHandle, Props>(function WheelCanvas({
       const radial = outer - inner;
       const arcAt = Math.min(R * 0.62 * a, R * 0.9);
       // «Скорочений» рівень: дрібніший шрифт, текст обрізається по довжині радіуса.
-      const font = Math.max(size * (level === 'short' ? 0.019 : 0.022), Math.min(size * 0.05, arcAt * 0.6));
+      // Нижня межа — ~9 CSS-пікселів, щоб на маленьких колесах (режим «Кілька коліс») текст лишався читабельним.
+      const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+      const font = Math.max(size * (level === 'short' ? 0.019 : 0.022), 9 * dpr, Math.min(size * 0.05, arcAt * 0.6));
       g.font = canvasFont(F, font);
       g.textAlign = 'right'; g.textBaseline = 'middle';
       for (let i = 0; i < n; i++) {

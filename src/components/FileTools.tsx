@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { useStore, type Mode, type PointerShape } from '../store';
+import { selectActiveSectors, useStore, type Mode, type PointerShape } from '../store';
 import { DICTS } from '../i18n';
 import { Modal } from './Modal';
 import { columnValues, guessColumn, guessHeader, makeWheelFile, parseWheelFile, shareUrl, tableFromCsv, normalizeTable, type Table, type WheelFile } from '../lib/io';
@@ -22,7 +22,8 @@ function download(text: string, filename: string, type: string) {
 
 /** Імпорт CSV/XLSX/JSON, експорт у файл і «Поділитися» (ФВ-03, 31, 32, 33). */
 export function FileTools({ disabled }: { disabled: boolean }) {
-  const { sectors, settings, addLabels, replaceSectors, setSettings } = useStore();
+  const { settings, addLabels, replaceSectors, setSettings } = useStore();
+  const sectors = useStore(selectActiveSectors);
   const t = DICTS[settings.lang];
   const input = useRef<HTMLInputElement>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -107,7 +108,8 @@ export function FileTools({ disabled }: { disabled: boolean }) {
 }
 
 function TableImport({ name, table, onClose, onAdd, onReplace }: { name: string; table: Table; onClose: () => void; onAdd: (l: string[]) => void; onReplace: (l: string[]) => void }) {
-  const { sectors, settings } = useStore();
+  const { settings } = useStore();
+  const sectors = useStore(selectActiveSectors);
   const t = DICTS[settings.lang];
   const [col, setCol] = useState(() => guessColumn(table));
   const [header, setHeader] = useState(() => guessHeader(table, guessColumn(table)));
@@ -149,7 +151,8 @@ function TableImport({ name, table, onClose, onAdd, onReplace }: { name: string;
 }
 
 function ShareDialog({ onClose }: { onClose: () => void }) {
-  const { sectors, settings } = useStore();
+  const { settings } = useStore();
+  const sectors = useStore(selectActiveSectors);
   const t = DICTS[settings.lang];
   const qr = useRef<HTMLCanvasElement>(null);
   const [copied, setCopied] = useState(false);

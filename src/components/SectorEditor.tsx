@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { allWheels, activeWheelIndex, MAX_WHEELS, selectActiveSectors, useStore } from '../store';
 import { DICTS } from '../i18n';
 import { MAX_LABEL, MAX_SECTORS, parseList } from '../lib/wheel';
@@ -24,6 +24,50 @@ export function SectorEditor({ disabled }: { disabled: boolean }) {
   const [dedupe, setDedupe] = useState(true);
   const [msg, setMsg] = useState('');
   const [tplOpen, setTplOpen] = useState(false);
+  // Перетягування секторів (ФВ-07): ручка ⋮⋮, працює пальцем і мишею; список прокручується біля країв.
+  const listRef = useRef<HTMLUListElement>(null);
+  const dragStart = useRef<{ y0: number; scroll0: number; rowH: number } | null>(null);
+  const [drag, setDrag] = useState<{ from: number; to: number; dy: number } | null>(null);
+  const dragTarget = (from: number, clientY: number) => {
+    const items = Array.from(listRef.current?.children ?? []) as HTMLElement[];
+    let to = 0;
+    items.forEach((el, j) => {
+      if (j === from) return;
+      const r = el.getBoundingClientRect();
+      // Позиція без урахування поточного зсуву під час перетягування.
+      const shift = Number(el.dataset.shift ?? 0);
+      if (r.top - shift + r.height / 2 < clientY) to++;
+    });
+    return to;
+  };
+  const onDragStart = (e: React.PointerEvent<HTMLElement>, i: number) => {
+    if (disabled) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const li = e.currentTarget.closest('li') as HTMLElement | null;
+    dragStart.current = { y0: e.clientY, scroll0: listRef.current?.scrollTop ?? 0, rowH: (li?.offsetHeight ?? 40) + 6 };
+    setDrag({ from: i, to: i, dy: 0 });
+  };
+  const onDragMove = (e: React.PointerEvent<HTMLElement>) => {
+    const st = dragStart.current, list = listRef.current;
+    if (!drag || !st || !list) return;
+    const r = list.getBoundingClientRect();
+    if (e.clientY < r.top + 32) list.scrollTop -= 10;
+    else if (e.clientY > r.bottom - 32) list.scrollTop += 10;
+    setDrag({ from: drag.from, to: dragTarget(drag.from, e.clientY), dy: e.clientY - st.y0 + (list.scrollTop - st.scroll0) });
+  };
+  const onDragEnd = () => {
+    if (drag && drag.to !== drag.from) moveSector(drag.from, drag.to);
+    dragStart.current = null;
+    setDrag(null);
+  };
+  const shiftOf = (j: number) => {
+    if (!drag || !dragStart.current || j === drag.from) return 0;
+    const h = dragStart.current.rowH;
+    if (drag.to > drag.from && j > drag.from && j <= drag.to) return -h;
+    if (drag.to < drag.from && j >= drag.to && j < drag.from) return h;
+    return 0;
+  };
   const onWheel = useMemo(() => detectTemplate(sectors.map((s) => s.label)), [sectors]);
   const colors = sectorColors(sectors.length, getPalette(settings.paletteId), sectors.map((s) => s.color));
 
@@ -83,9 +127,12 @@ export function SectorEditor({ disabled }: { disabled: boolean }) {
 
       {msg && <p className="error" role="status">{msg}</p>}
 
-      <ul className="sector-list">
+      <ul className={`sector-list ${drag ? 'dragging-list' : ''}`} ref={listRef}>
         {sectors.map((s, i) => (
-          <li key={s.id}>
+          <li key={s.id} data-shift={shiftOf(i)} className={drag?.from === i ? 'dragging' : ''}
+            style={drag ? { transform: `translateY(${drag.from === i ? drag.dy : shiftOf(i)}px)` } : undefined}>
+            <span className="drag-handle" role="button" aria-label={t.dragHandle} title={t.dragHandle} aria-disabled={disabled}
+              onPointerDown={(ev) => onDragStart(ev, i)} onPointerMove={onDragMove} onPointerUp={onDragEnd} onPointerCancel={onDragEnd}>⋮⋮</span>
             <input type="color" value={colors[i]} onChange={(e) => updateSector(s.id, { color: e.target.value })} disabled={disabled} aria-label={`${t.color}: ${s.label}`} />
             <input className="label-input" value={s.label} maxLength={MAX_LABEL} onChange={(e) => updateSector(s.id, { label: e.target.value })} disabled={disabled} aria-label={`${i + 1}`} />
             <button className="icon-btn" onClick={() => moveSector(i, i - 1)} disabled={disabled || i === 0} aria-label="↑">↑</button>

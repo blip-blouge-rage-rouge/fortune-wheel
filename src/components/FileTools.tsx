@@ -5,11 +5,13 @@ import { DICTS } from '../i18n';
 import { Modal } from './Modal';
 import { columnValues, guessColumn, guessHeader, makeWheelFile, parseWheelFile, shareUrl, tableFromCsv, normalizeTable, type Table, type WheelFile } from '../lib/io';
 import { parseList, MAX_SECTORS } from '../lib/wheel';
+import { looksLikeHtml, sheetCsvUrl } from '../lib/sheets';
 
 type Dialog =
   | { kind: 'table'; name: string; table: Table }
   | { kind: 'wheel'; file: WheelFile }
   | { kind: 'share' }
+  | { kind: 'sheet' }
   | null;
 
 function download(text: string, filename: string, type: string) {
@@ -68,6 +70,7 @@ export function FileTools({ disabled }: { disabled: boolean }) {
     <>
       <div className="file-tools">
         <button className="btn ghost" onClick={() => input.current?.click()} disabled={disabled} title={t.importHint}>⇪ {t.importFile}</button>
+        <button className="btn ghost" onClick={() => { setError(''); setDialog({ kind: 'sheet' }); }} disabled={disabled}>▦ {t.googleSheets}</button>
         <button className="btn ghost" onClick={exportFile} disabled={sectors.length === 0}>⇩ {t.exportFile}</button>
         <button className="btn ghost" onClick={() => setDialog({ kind: 'share' })} disabled={sectors.length === 0}>⤴ {t.share}</button>
         <input ref={input} type="file" hidden accept=".csv,.txt,.tsv,.xlsx,.xls,.json,text/csv,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -103,6 +106,7 @@ export function FileTools({ disabled }: { disabled: boolean }) {
       )}
 
       {dialog?.kind === 'share' && <ShareDialog onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'sheet' && <SheetDialog onClose={() => setDialog(null)} onLoaded={(table) => setDialog({ kind: 'table', name: 'Google Sheets', table })} />}
     </>
   );
 }
@@ -182,6 +186,45 @@ function ShareDialog({ onClose }: { onClose: () => void }) {
           const u = URL.createObjectURL(b); const a = document.createElement('a'); a.href = u; a.download = 'koleso-qr.png'; a.click(); setTimeout(() => URL.revokeObjectURL(u), 2000);
         })}>{t.downloadQr}</button>
       </div>
+    </Modal>
+  );
+}
+
+/** Імпорт з Google Таблиць (ФВ-04): посилання → CSV → той самий перегляд, що й для файлів. */
+function SheetDialog({ onClose, onLoaded }: { onClose: () => void; onLoaded: (t: Table) => void }) {
+  const { settings } = useStore();
+  const t = DICTS[settings.lang];
+  const [url, setUrl] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const load = async () => {
+    setError('');
+    const link = sheetCsvUrl(url);
+    if (!link) return setError(t.sheetBadUrl);
+    setBusy(true);
+    try {
+      const res = await fetch(link.url, { credentials: 'omit' });
+      const text = await res.text();
+      if (!res.ok || looksLikeHtml(text)) return setError(t.sheetPrivate);
+      const table = tableFromCsv(text);
+      if (table.length === 0) return setError(t.fileError.empty);
+      onLoaded(table);
+    } catch {
+      setError(t.sheetNetwork);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal title={t.sheetTitle} onClose={onClose}>
+      <p className="muted">{t.sheetHint}</p>
+      <form className="add-row" onSubmit={(e) => { e.preventDefault(); void load(); }}>
+        <input type="url" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://docs.google.com/spreadsheets/d/…" aria-label={t.sheetUrl} autoFocus />
+        <button className="btn" type="submit" disabled={busy || !url.trim()}>{busy ? t.sheetLoading : t.sheetLoad}</button>
+      </form>
+      {error && <p className="error" role="alert">{error}</p>}
     </Modal>
   );
 }

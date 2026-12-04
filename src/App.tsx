@@ -18,7 +18,8 @@ import { AppearanceCard } from './components/AppearanceCard';
 import { useAssets } from './assets';
 import { getBlob } from './lib/blobStore';
 import { getFont } from './lib/fonts';
-import { applyTelegramColors, initTelegram, onTelegramLanguage } from './telegram';
+import { applyTelegramColors, initTelegram, isTelegramLaunch, onTelegramLanguage, startTelegramAccelerometer } from './telegram';
+import { SHAKE_THRESHOLD, ShakeDetector } from './lib/shake';
 import { decodeShare, shareCodeFromHash, type SharePayload } from './lib/io';
 import { drawResultImage, shareOrDownload, toPng, type ImageKind } from './lib/resultImage';
 
@@ -49,6 +50,7 @@ export default function App() {
   // Під час серії колесо показує робочу копію секторів.
   const [working, setWorking] = useState<Sector[] | null>(null);
   const [notice, setNotice] = useState('');
+  const [tgReady, setTgReady] = useState(false);
   /** Довідка при запуску (поки не вимкнено) і за кнопкою «?». */
   const [guideOpen, setGuideOpen] = useState(() => useStore.getState().settings.showGuide);
   const cancelled = useRef(false);
@@ -119,7 +121,7 @@ export default function App() {
       const lang = code.startsWith('en') ? 'en' : 'uk';
       if (lang !== st.lang) useStore.getState().setSettings({ lang });
     });
-    void initTelegram(useStore.getState().settings.theme === 'dark' ? '#0b0614' : '#f6f3fc');
+    void initTelegram(useStore.getState().settings.theme === 'dark' ? '#0b0614' : '#f6f3fc').then((tg) => setTgReady(!!tg));
   }, []);
 
   // Гучність і режим музики (ФВ-16).
@@ -362,6 +364,42 @@ export default function App() {
   // Після закриття результату серії повертаємо колесо до основного списку.
   useEffect(() => { if (!result && !spinning) setWorking(null); }, [result, spinning]);
 
+  // Струшування телефона (ФВ-12): акселерометр Telegram або датчик руху браузера.
+  const spinRef = useRef(spin);
+  spinRef.current = spin;
+  useEffect(() => {
+    if (!settings.shakeEnabled) return;
+    const det = new ShakeDetector(SHAKE_THRESHOLD[settings.shakeSensitivity]);
+    const onShake = () => {
+      const st = useStore.getState();
+      if (!st.settings.shakeEnabled || document.querySelector('.modal, .result')) return;
+      void spinRef.current();
+    };
+    const feed = (x: number, y: number, z: number) => { if (det.feed(x, y, z, performance.now())) onShake(); };
+    const stopTg = tgReady ? startTelegramAccelerometer(feed) : null;
+    if (stopTg) return stopTg;
+    const onMotion = (e: DeviceMotionEvent) => {
+      const a = e.accelerationIncludingGravity;
+      if (a) feed(a.x ?? NaN, a.y ?? NaN, a.z ?? NaN);
+    };
+    window.addEventListener('devicemotion', onMotion);
+    return () => window.removeEventListener('devicemotion', onMotion);
+  }, [settings.shakeEnabled, settings.shakeSensitivity, tgReady]);
+
+  /** Увімкнення струшування: на iPhone потрібен дозвіл, і запитати його можна лише за натисканням. */
+  const toggleShake = useCallback(async (on: boolean) => {
+    setError('');
+    if (!on) { setSettings({ shakeEnabled: false }); return; }
+    const DME = (window as unknown as { DeviceMotionEvent?: { requestPermission?: () => Promise<string> } }).DeviceMotionEvent;
+    if (!DME && !isTelegramLaunch()) { setError(t.shakeUnsupported); return; }
+    if (DME?.requestPermission && !(tgReady && window.Telegram?.WebApp?.Accelerometer)) {
+      try {
+        if ((await DME.requestPermission()) !== 'granted') { setError(t.shakeDenied); return; }
+      } catch { setError(t.shakeDenied); return; }
+    }
+    setSettings({ shakeEnabled: true });
+  }, [setSettings, t, tgReady]);
+
   // Клавіатура (ФВ-11, 4.1.8): Пробіл/Enter — крутити, Esc — закрити результат.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -496,6 +534,21 @@ export default function App() {
               <input type="range" min={3} max={20} step={1} value={settings.durationSec} disabled={spinning}
                 onChange={(e) => setSettings({ durationSec: Number(e.target.value) })} />
             </label>
+            <label className="field row switch">
+              <span className="field-label">{t.shake}</span>
+              <input type="checkbox" checked={settings.shakeEnabled} onChange={(e) => void toggleShake(e.target.checked)} />
+            </label>
+            {settings.shakeEnabled ? (
+              <div className="field">
+                <span className="field-label">{t.shakeSensitivity}</span>
+                <div className="segmented" role="radiogroup" aria-label={t.shakeSensitivity}>
+                  {(['low', 'medium', 'high'] as const).map((k) => (
+                    <button key={k} role="radio" aria-checked={settings.shakeSensitivity === k} className={settings.shakeSensitivity === k ? 'on' : ''}
+                      onClick={() => setSettings({ shakeSensitivity: k })}>{k === 'low' ? t.shakeLow : k === 'medium' ? t.shakeMedium : t.shakeHigh}</button>
+                  ))}
+                </div>
+              </div>
+            ) : <p className="muted small">{t.shakeHint}</p>}
             <div className="field">
               <span className="field-label">{t.music}</span>
               <div className="segmented" role="radiogroup" aria-label={t.music}>

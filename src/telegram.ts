@@ -16,6 +16,10 @@ interface TgWebApp {
   colorScheme?: 'light' | 'dark';
   initDataUnsafe?: { user?: { language_code?: string }; start_param?: string };
   platform?: string;
+  /** Bot API 8.0+: акселерометр, м/с². */
+  Accelerometer?: { isStarted: boolean; x: number; y: number; z: number; start: (p: { refresh_rate?: number }, cb?: (ok: boolean) => void) => void; stop: (cb?: (ok: boolean) => void) => void };
+  onEvent?: (event: string, cb: () => void) => void;
+  offEvent?: (event: string, cb: () => void) => void;
 }
 
 declare global {
@@ -89,4 +93,18 @@ export function applyTelegramColors(bg: string): void {
   if (!tg?.isVersionAtLeast?.('6.1')) return;
   tg.setHeaderColor?.(bg);
   tg.setBackgroundColor?.(bg);
+}
+
+/**
+ * Акселерометр Telegram (Bot API 8.0+) для струшування (ФВ-12).
+ * Повертає функцію зупинки або null, якщо в цьому Telegram акселерометра немає.
+ */
+export function startTelegramAccelerometer(onSample: (x: number, y: number, z: number) => void): (() => void) | null {
+  const tg = window.Telegram?.WebApp;
+  const acc = tg?.Accelerometer;
+  if (!tg || !acc || !tg.isVersionAtLeast?.('8.0') || !tg.onEvent) return null;
+  const handler = () => onSample(acc.x, acc.y, acc.z);
+  tg.onEvent('accelerometerChanged', handler);
+  acc.start({ refresh_rate: 50 });
+  return () => { tg.offEvent?.('accelerometerChanged', handler); try { acc.stop(); } catch { /* вже зупинено */ } };
 }

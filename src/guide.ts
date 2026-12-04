@@ -44,9 +44,10 @@ const uk: GuidePage[] = [
         'Додавайте по одному або «Вставити списком» — кожен рядок стає сектором.',
         '«✦ Шаблони» — готові набори (див. окрему сторінку).',
         '«Імпорт з файлу» — CSV, Excel (.xlsx) або збережене колесо (.json). Стовпець з іменами визначається сам.',
+        '«▦ Google Таблиці» — вставте посилання на таблицю з доступом «усі, хто має посилання» (або опубліковану в інтернеті).',
         '«Зберегти у файл» — колесо з налаштуваннями, щоб відкрити на іншому пристрої.',
         '«Поділитися» — посилання й QR-код: хто відкриє, побачить таке саме колесо.',
-        'У кожного сектору — свій колір, порядок ↑↓, видалення ×. Є «Перемішати» й «Очистити».',
+        'У кожного сектору — свій колір і видалення ×. Порядок — потягніть за ⋮⋮ або кнопками ↑↓. Є «Перемішати» й «Очистити».',
         'Максимум — 100 секторів на колесі.',
       ] },
     ],
@@ -57,6 +58,7 @@ const uk: GuidePage[] = [
     blocks: [
       { list: [
         '«Крутити», Пробіл або Enter — запуск.',
+        '«Крутити струшуванням» — на телефоні колесо запускається, якщо добре струснути. Чутливість — низька / середня / висока.',
         '«■ Стоп» або Esc — екстрена зупинка. Результат не зараховується, нічого не видаляється.',
         'Тривалість — від 3 до 20 секунд (за замовчуванням 10).',
         'Інтрига: колесо до останнього тримає швидкість, а фінал щоразу інший — плавна зупинка, зупинка на самому краю або доворот із сусіднього сектору.',
@@ -192,9 +194,10 @@ const en: GuidePage[] = [
         'Add one by one or “Paste a list” — each line becomes a sector.',
         '“✦ Templates” — ready-made sets (see the templates page).',
         '“Import from file” — CSV, Excel (.xlsx) or a saved wheel (.json). The names column is detected automatically.',
+        '“▦ Google Sheets” — paste a link to a sheet shared with “anyone with the link” (or published to the web).',
         '“Save to file” — the wheel with settings, to open on another device.',
         '“Share” — a link and QR code: whoever opens it sees the same wheel.',
-        'Each sector has its own colour, order ↑↓ and delete ×. There are “Shuffle” and “Clear”.',
+        'Each sector has its own colour and delete ×. Reorder by dragging ⋮⋮ or with ↑↓. There are “Shuffle” and “Clear”.',
         'Up to 100 sectors per wheel.',
       ] },
     ],
@@ -205,6 +208,7 @@ const en: GuidePage[] = [
     blocks: [
       { list: [
         '“Spin”, Space or Enter — start.',
+        '“Shake to spin” — on a phone, a good shake starts the wheel. Sensitivity — low / medium / high.',
         '“■ Stop” or Esc — emergency stop. The result does not count, nothing is removed.',
         'Duration — 3 to 20 seconds (10 by default).',
         'Suspense: the wheel keeps its speed till the end, and the finish varies — a smooth stop, a stop right at the edge, or a slow creep from the neighbouring sector.',

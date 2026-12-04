@@ -237,3 +237,10 @@ kbd { display: inline-block; padding: 3px 8px; border-radius: 6px; border: 1px s
 .guide-hide { display: flex; justify-content: center; margin-top: 12px; }
 @keyframes guideIn { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .guide-page { animation: none; } }
+.drag-handle { flex: none; width: 24px; height: 40px; display: grid; place-items: center; color: var(--muted); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; font-size: 15px; letter-spacing: -3px; border-radius: 6px; }
+.drag-handle:hover { background: var(--surface-2); color: var(--text); }
+.drag-handle[aria-disabled='true'] { opacity: 0.3; cursor: default; }
+.sector-list li { position: relative; transition: transform 0.15s ease; }
+.sector-list li.dragging { z-index: 2; transition: none; background: var(--surface); border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,0.35); outline: 2px solid var(--accent); }
+.dragging-list { user-select: none; -webkit-user-select: none; }
+.dragging-list .drag-handle { cursor: grabbing; }

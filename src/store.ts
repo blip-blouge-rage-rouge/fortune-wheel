@@ -40,6 +40,9 @@ export interface Settings {
   customSounds: Partial<Record<SoundKind, string>>;
   /** Показувати довідку при запуску. */
   showGuide: boolean;
+  /** Запуск струшуванням (ФВ-12). */
+  shakeEnabled: boolean;
+  shakeSensitivity: 'low' | 'medium' | 'high';
 }
 
 export interface HistoryEntry {
@@ -132,6 +135,8 @@ export const useStore = create<State>()(
         background: { kind: 'none', color: '#1a0b2e' },
         customSounds: {},
         showGuide: true,
+        shakeEnabled: false,
+        shakeSensitivity: 'medium',
       },
       history: [],
       lastRemoved: [],

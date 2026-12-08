@@ -7,6 +7,7 @@ import { columnValues, guessColumn, guessHeader, makeWheelFile, parseWheelFile, 
 import { parseList, MAX_SECTORS } from '../lib/wheel';
 import { looksLikeHtml, sheetCsvUrl } from '../lib/sheets';
 import { saveBlob } from '../lib/save';
+import { isIOS, openExternal } from '../telegram';
 
 type Dialog =
   | { kind: 'table'; name: string; table: Table }
@@ -180,7 +181,12 @@ function ShareDialog({ onClose }: { onClose: () => void }) {
         <canvas ref={qr} aria-label="QR" hidden={!!qrImg} />
         {qrImg && <img src={qrImg} alt="QR" width={300} height={300} />}
       </div>
-      {qrImg && <p className="muted small">{t.qrSaveHint}</p>}
+      {qrImg && (
+        <>
+          <p className="muted small">{t.qrSaveHint}</p>
+          <button className="btn ghost" onClick={() => openExternal(url)}>{isIOS() ? t.openInSafari : t.openInBrowser}</button>
+        </>
+      )}
       <div className="row-between">
         <button className="btn ghost" onClick={onClose}>{t.close}</button>
         <button className="btn ghost" onClick={() => qr.current?.toBlob((b) => {

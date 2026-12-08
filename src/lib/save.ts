@@ -1,16 +1,21 @@
 /**
  * Збереження файлів (картинка результату, QR, файл колеса).
  *
- * У Telegram на телефоні «завантаження» через <a download> не працює: вбудований браузер
- * просто відкриває файл поверх застосунку, і повернутися назад можна лише закривши бота.
- * Тому там спершу пробуємо системне меню «Поділитися», а якщо його немає — показуємо
- * картинку всередині застосунку (її можна зберегти довгим натисканням).
+ * У Telegram «завантаження» через <a download> не працює: на телефоні файл відкривається
+ * поверх застосунку (назад — лише закривши бота), у Telegram Desktop не відбувається нічого.
+ * Тому там спершу пробуємо системне меню «Поділитися», а якщо його немає — 'preview':
+ * застосунок показує вміст у своєму вікні й пропонує відкрити його в браузері.
  */
 import { isTelegramLaunch } from '../telegram';
 
 export type SaveOutcome = 'shared' | 'downloaded' | 'aborted' | 'preview';
 
-/** Telegram на телефоні чи планшеті (там немає звичайних завантажень). */
+/** Будь-який Telegram (телефон, комп'ютер): звичайних завантажень там немає. */
+export function noDownloads(): boolean {
+  return isTelegramLaunch();
+}
+
+/** Telegram на телефоні чи планшеті. */
 export function isTelegramMobile(): boolean {
   if (!isTelegramLaunch()) return false;
   const p = window.Telegram?.WebApp?.platform;
@@ -27,7 +32,7 @@ export function downloadBlob(blob: Blob, filename: string): void {
 }
 
 /**
- * На телефоні — меню «Поділитися» з файлом; у Telegram на телефоні без нього — 'preview'
+ * На телефоні — меню «Поділитися» з файлом; у Telegram без нього — 'preview'
  * (показати вміст у застосунку); в інших випадках — звичайне завантаження.
  */
 export async function saveBlob(blob: Blob, filename: string, title: string): Promise<SaveOutcome> {
@@ -42,7 +47,7 @@ export async function saveBlob(blob: Blob, filename: string, title: string): Pro
       // NotAllowedError тощо — далі запасний шлях.
     }
   }
-  if (tgMobile) return 'preview';
+  if (noDownloads()) return 'preview';
   downloadBlob(blob, filename);
   return 'downloaded';
 }

@@ -195,8 +195,8 @@ const uk = {
   viewerNote: 'Лого й фонове фото тут не показуються — вони зберігаються лише в застосунку.',
   viewerBad: 'Посилання пошкоджене — картинку не вдалося відтворити.',
   viewerOpenWheel: 'Відкрити колесо',
-  qrSaveHint: 'Утримуйте QR-код пальцем, щоб зберегти його.',
-  fileTelegramMobile: 'У Telegram на телефоні файли зберегти не можна. Скористайтеся «Поділитися» (посилання чи QR-код) або відкрийте сайт у браузері.',
+  qrSaveHint: 'Telegram не дає зберегти QR-код файлом: зробіть знімок екрана або відкрийте посилання в браузері й збережіть QR там.',
+  fileTelegramMobile: 'У Telegram файли зберегти не можна. Скористайтеся «Поділитися» (посилання чи QR-код) або відкрийте сайт у браузері.',
 };
 
 type Dict = typeof uk;
@@ -393,8 +393,8 @@ const en: Dict = {
   viewerNote: 'The logo and background photo aren’t shown here — they’re stored only in the app.',
   viewerBad: 'The link is damaged — the image couldn’t be recreated.',
   viewerOpenWheel: 'Open the wheel',
-  qrSaveHint: 'Press and hold the QR code to save it.',
-  fileTelegramMobile: 'Files can’t be saved in Telegram on a phone. Use “Share” (a link or QR code) or open the site in a browser.',
+  qrSaveHint: 'Telegram can’t save the QR code as a file: take a screenshot, or open the link in a browser and save the QR there.',
+  fileTelegramMobile: 'Files can’t be saved in Telegram. Use “Share” (a link or QR code) or open the site in a browser.',
 };
 
 export const DICTS: Record<Lang, Dict> = { uk, en };

@@ -151,7 +151,7 @@ const uk: GuidePage[] = [
     blocks: [
       { list: [
         'У Telegram колесо відкривається через бота @fortune_wheel_bot — кнопка «Колесо» біля поля вводу.',
-        'Telegram на телефоні не дає зберігати картинки із застосунків: після «Картинка: допис / сторіс» натисніть «Відкрити в Safari» (або в браузері) — там картинку можна зберегти чи поділитися нею.',
+        'Telegram не дає зберігати картинки із застосунків: після «Картинка: допис / сторіс» натисніть «Відкрити в Safari» (або в браузері) — там картинку можна зберегти чи поділитися нею.',
         'На телефоні сайт можна «Додати на головний екран» — він відкриватиметься як застосунок.',
         'Після першого відкриття колесо працює й без інтернету.',
         'Нова версія застосовується сама при відкритті або кнопкою «Оновити» внизу.',
@@ -302,7 +302,7 @@ const en: GuidePage[] = [
     blocks: [
       { list: [
         'In Telegram the wheel opens via the @fortune_wheel_bot bot — the “Wheel” button next to the message field.',
-        'Telegram on a phone doesn’t let mini apps save images: after “Image: post / story” tap “Open in Safari” (or in browser) — there you can save or share it.',
+        'Telegram doesn’t let mini apps save images: after “Image: post / story” tap “Open in Safari” (or in browser) — there you can save or share it.',
         'On a phone you can “Add to Home Screen” — it opens like an app.',
         'After the first visit the wheel works offline too.',
         'A new version applies itself on opening, or via the “Update” button at the bottom.',

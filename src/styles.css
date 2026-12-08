@@ -244,3 +244,7 @@ kbd { display: inline-block; padding: 3px 8px; border-radius: 6px; border: 1px s
 .sector-list li.dragging { z-index: 2; transition: none; background: var(--surface); border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,0.35); outline: 2px solid var(--accent); }
 .dragging-list { user-select: none; -webkit-user-select: none; }
 .dragging-list .drag-handle { cursor: grabbing; }
+
+/* Збереження картинки в Telegram на телефоні: довге натискання на зображення. */
+.img-preview { display: block; width: 100%; max-height: 62vh; object-fit: contain; margin: 10px 0 14px; border-radius: 12px; -webkit-touch-callout: default; user-select: auto; -webkit-user-select: auto; }
+.qr-box img { border-radius: 12px; max-width: 100%; height: auto; -webkit-touch-callout: default; }

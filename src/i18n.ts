@@ -185,6 +185,10 @@ const uk = {
   downloadQr: 'Зберегти QR',
   imagePost: 'Картинка: допис',
   imageStory: 'Картинка: сторіс',
+  imageSaveTitle: 'Збереження картинки',
+  imageSaveHint: 'Утримуйте картинку пальцем і оберіть «Зберегти» або «Поділитися». Закрийте це вікно, щоб повернутися до колеса.',
+  qrSaveHint: 'Утримуйте QR-код пальцем, щоб зберегти його.',
+  fileTelegramMobile: 'У Telegram на телефоні файли зберегти не можна. Скористайтеся «Поділитися» (посилання чи QR-код) або відкрийте сайт у браузері.',
 };
 
 type Dict = typeof uk;
@@ -371,6 +375,10 @@ const en: Dict = {
   downloadQr: 'Save QR',
   imagePost: 'Image: post',
   imageStory: 'Image: story',
+  imageSaveTitle: 'Save image',
+  imageSaveHint: 'Press and hold the image, then choose “Save” or “Share”. Close this window to return to the wheel.',
+  qrSaveHint: 'Press and hold the QR code to save it.',
+  fileTelegramMobile: 'Files can’t be saved in Telegram on a phone. Use “Share” (a link or QR code) or open the site in a browser.',
 };
 
 export const DICTS: Record<Lang, Dict> = { uk, en };

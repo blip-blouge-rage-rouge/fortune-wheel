@@ -6,6 +6,7 @@ import { Modal } from './Modal';
 import { columnValues, guessColumn, guessHeader, makeWheelFile, parseWheelFile, shareUrl, tableFromCsv, normalizeTable, type Table, type WheelFile } from '../lib/io';
 import { parseList, MAX_SECTORS } from '../lib/wheel';
 import { looksLikeHtml, sheetCsvUrl } from '../lib/sheets';
+import { saveBlob } from '../lib/save';
 
 type Dialog =
   | { kind: 'table'; name: string; table: Table }
@@ -14,13 +15,6 @@ type Dialog =
   | { kind: 'sheet' }
   | null;
 
-function download(text: string, filename: string, type: string) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const a = document.createElement('a');
-  a.href = url; a.download = filename;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
-}
 
 /** Імпорт CSV/XLSX/JSON, експорт у файл і «Поділитися» (ФВ-03, 31, 32, 33). */
 export function FileTools({ disabled }: { disabled: boolean }) {
@@ -55,7 +49,8 @@ export function FileTools({ disabled }: { disabled: boolean }) {
     }
   };
 
-  const exportFile = () => {
+  const exportFile = async () => {
+    setError('');
     const file = makeWheelFile(sectors, {
       paletteId: settings.paletteId, mode: settings.mode, winners: settings.winners,
       removeAfterWin: settings.removeAfterWin, durationSec: settings.durationSec, multiOrder: settings.multiOrder,
@@ -63,7 +58,8 @@ export function FileTools({ disabled }: { disabled: boolean }) {
       ...(settings.background.kind === 'color' ? { backgroundColor: settings.background.color } : {}),
     });
     const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
-    download(JSON.stringify(file, null, 2), `koleso-${stamp}.json`, 'application/json');
+    const outcome = await saveBlob(new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' }), `koleso-${stamp}.json`, t.appName);
+    if (outcome === 'preview') setError(t.fileTelegramMobile);
   };
 
   return (
@@ -71,7 +67,7 @@ export function FileTools({ disabled }: { disabled: boolean }) {
       <div className="file-tools">
         <button className="btn ghost" onClick={() => input.current?.click()} disabled={disabled} title={t.importHint}>⇪ {t.importFile}</button>
         <button className="btn ghost" onClick={() => { setError(''); setDialog({ kind: 'sheet' }); }} disabled={disabled}>▦ {t.googleSheets}</button>
-        <button className="btn ghost" onClick={exportFile} disabled={sectors.length === 0}>⇩ {t.exportFile}</button>
+        <button className="btn ghost" onClick={() => void exportFile()} disabled={sectors.length === 0}>⇩ {t.exportFile}</button>
         <button className="btn ghost" onClick={() => setDialog({ kind: 'share' })} disabled={sectors.length === 0}>⤴ {t.share}</button>
         <input ref={input} type="file" hidden accept=".csv,.txt,.tsv,.xlsx,.xls,.json,text/csv,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void onFile(f); }} />
@@ -160,6 +156,8 @@ function ShareDialog({ onClose }: { onClose: () => void }) {
   const t = DICTS[settings.lang];
   const qr = useRef<HTMLCanvasElement>(null);
   const [copied, setCopied] = useState(false);
+  const [qrImg, setQrImg] = useState<string | null>(null);
+  useEffect(() => () => { if (qrImg) URL.revokeObjectURL(qrImg); }, [qrImg]);
   const url = useMemo(() => shareUrl(location.href.split('#')[0]!, { sectors, paletteId: settings.paletteId }), [sectors, settings.paletteId]);
 
   useEffect(() => {
@@ -178,12 +176,16 @@ function ShareDialog({ onClose }: { onClose: () => void }) {
         <input id="share-url" readOnly value={url} onFocus={(e) => e.currentTarget.select()} aria-label={t.shareTitle} />
         <button className="btn" onClick={() => void copy()}>{copied ? t.copied : t.copy}</button>
       </div>
-      <div className="qr-box"><canvas ref={qr} aria-label="QR" /></div>
+      <div className="qr-box">
+        <canvas ref={qr} aria-label="QR" hidden={!!qrImg} />
+        {qrImg && <img src={qrImg} alt="QR" width={300} height={300} />}
+      </div>
+      {qrImg && <p className="muted small">{t.qrSaveHint}</p>}
       <div className="row-between">
         <button className="btn ghost" onClick={onClose}>{t.close}</button>
         <button className="btn ghost" onClick={() => qr.current?.toBlob((b) => {
           if (!b) return;
-          const u = URL.createObjectURL(b); const a = document.createElement('a'); a.href = u; a.download = 'koleso-qr.png'; a.click(); setTimeout(() => URL.revokeObjectURL(u), 2000);
+          void saveBlob(b, 'koleso-qr.png', t.appName).then((o) => { if (o === 'preview') setQrImg(URL.createObjectURL(b)); });
         })}>{t.downloadQr}</button>
       </div>
     </Modal>

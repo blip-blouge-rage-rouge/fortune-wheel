@@ -21,7 +21,8 @@ import { getFont } from './lib/fonts';
 import { applyTelegramColors, initTelegram, isTelegramLaunch, onTelegramLanguage, startTelegramAccelerometer } from './telegram';
 import { SHAKE_THRESHOLD, ShakeDetector } from './lib/shake';
 import { decodeShare, shareCodeFromHash, type SharePayload } from './lib/io';
-import { drawResultImage, shareOrDownload, toPng, type ImageKind } from './lib/resultImage';
+import { drawResultImage, toPng, type ImageKind } from './lib/resultImage';
+import { saveBlob } from './lib/save';
 
 interface Result { labels: string[]; ids: string[]; mode: Mode; variant?: MultiOrder; spinId: string; at: number; /** Склади команд (ФВ-22). */ teams?: string[][]; /** Результати коліс (ФВ-23). */ pairs?: { name: string; value: string }[] }
 
@@ -340,6 +341,9 @@ export default function App() {
 
   /** Картинка з результатом (ФВ-34). */
   const [imgBusy, setImgBusy] = useState(false);
+  /** У Telegram на телефоні картинка показується тут, а не відкривається поверх застосунку. */
+  const [imgPreview, setImgPreview] = useState<string | null>(null);
+  const closePreview = useCallback(() => setImgPreview((u) => { if (u) URL.revokeObjectURL(u); return null; }), []);
   const saveImage = useCallback(async (kind: ImageKind) => {
     const cv = wheel.current?.canvas() ?? multiRefs[0]?.current?.canvas();
     if (!cv || !result) return;
@@ -357,7 +361,9 @@ export default function App() {
         backgroundImage: settings.background.kind === 'image' && bgUrl ? bgUrl : undefined,
         footer: `${date} · ${t.spinId}: ${result.spinId} · ${t.localCheck}`,
       });
-      await shareOrDownload(await toPng(img), `koleso-${result.spinId}-${kind}.png`, t.appName);
+      const png = await toPng(img);
+      const outcome = await saveBlob(png, `koleso-${result.spinId}-${kind}.png`, t.appName);
+      if (outcome === 'preview') setImgPreview(URL.createObjectURL(png));
     } finally { setImgBusy(false); }
   }, [result, settings.lang, settings.theme, settings.background, bgUrl, font, t, teamColors, multiRefs, wheelsList.length]);
 
@@ -627,6 +633,16 @@ export default function App() {
             <button className="spin-btn small" autoFocus onClick={closeResult}>{t.close}</button>
           </div>
         </div>
+      )}
+      {imgPreview && (
+        <Modal title={t.imageSaveTitle} onClose={closePreview}>
+          <p className="muted small">{t.imageSaveHint}</p>
+          <img className="img-preview" src={imgPreview} alt={t.imageSaveTitle} />
+          <div className="row-between">
+            <span />
+            <button className="btn" onClick={closePreview}>{t.close}</button>
+          </div>
+        </Modal>
       )}
       {pendingShare && (
         <Modal title={t.openSharedTitle} onClose={() => setPendingShare(null)}>

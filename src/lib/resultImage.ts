@@ -262,18 +262,3 @@ export const toPng = (cv: HTMLCanvasElement) =>
   new Promise<Blob>((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error('toBlob'))), 'image/png'));
 
 /** Ділиться файлом через системне меню (телефон) або завантажує його. */
-export async function shareOrDownload(blob: Blob, filename: string, title: string): Promise<'shared' | 'downloaded' | 'aborted'> {
-  const file = new File([blob], filename, { type: blob.type });
-  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
-  const coarse = window.matchMedia?.('(pointer: coarse)').matches;
-  if (coarse && nav.canShare?.({ files: [file] })) {
-    try { await nav.share({ files: [file], title }); return 'shared'; }
-    catch (e) { if ((e as Error).name === 'AbortError') return 'aborted'; }
-  }
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url; a.download = filename;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
-  return 'downloaded';
-}

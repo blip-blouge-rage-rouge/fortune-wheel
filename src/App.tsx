@@ -18,11 +18,12 @@ import { AppearanceCard } from './components/AppearanceCard';
 import { useAssets } from './assets';
 import { getBlob } from './lib/blobStore';
 import { getFont } from './lib/fonts';
-import { applyTelegramColors, initTelegram, isTelegramLaunch, onTelegramLanguage, startTelegramAccelerometer } from './telegram';
+import { applyTelegramColors, initTelegram, isIOS, isTelegramLaunch, onTelegramLanguage, openExternal, startTelegramAccelerometer } from './telegram';
 import { SHAKE_THRESHOLD, ShakeDetector } from './lib/shake';
 import { decodeShare, shareCodeFromHash, type SharePayload } from './lib/io';
 import { drawResultImage, toPng, type ImageKind } from './lib/resultImage';
 import { saveBlob } from './lib/save';
+import { resultUrl, type ResultSnapshot } from './lib/resultLink';
 
 interface Result { labels: string[]; ids: string[]; mode: Mode; variant?: MultiOrder; spinId: string; at: number; /** Склади команд (ФВ-22). */ teams?: string[][]; /** Результати коліс (ФВ-23). */ pairs?: { name: string; value: string }[] }
 
@@ -342,28 +343,39 @@ export default function App() {
   /** Картинка з результатом (ФВ-34). */
   const [imgBusy, setImgBusy] = useState(false);
   /** У Telegram на телефоні картинка показується тут, а не відкривається поверх застосунку. */
-  const [imgPreview, setImgPreview] = useState<string | null>(null);
-  const closePreview = useCallback(() => setImgPreview((u) => { if (u) URL.revokeObjectURL(u); return null; }), []);
+  const [imgPreview, setImgPreview] = useState<{ url: string; link: string } | null>(null);
+  const closePreview = useCallback(() => setImgPreview((p) => { if (p) URL.revokeObjectURL(p.url); return null; }), []);
   const saveImage = useCallback(async (kind: ImageKind) => {
     const cv = wheel.current?.canvas() ?? multiRefs[0]?.current?.canvas();
     if (!cv || !result) return;
     setImgBusy(true);
     try {
       const date = new Intl.DateTimeFormat(settings.lang === 'uk' ? 'uk-UA' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(result.at);
-      const img = await drawResultImage({
-        wheel: cv, theme: settings.theme, kind, appName: t.appName,
+      const text = {
+        kind, theme: settings.theme, appName: t.appName,
         kicker: result.pairs ? t.resultsTitle : result.teams ? t.teamsTitle : result.labels.length > 1 ? (result.variant === 'last' ? t.standings : t.winners) : t.winner, winners: result.labels,
         firstPlace: t.place(1),
         teams: result.teams?.map((m, i) => ({ name: t.teamName(i + 1), color: teamColors[i % teamColors.length]!, members: m })),
         pairs: result.pairs,
-        wheels: result.pairs ? multiRefs.slice(0, wheelsList.length).map((r) => r.current?.canvas()).filter((c): c is HTMLCanvasElement => !!c) : undefined,
-        font, background: settings.background.kind === 'color' ? settings.background.color : undefined,
-        backgroundImage: settings.background.kind === 'image' && bgUrl ? bgUrl : undefined,
+        background: settings.background.kind === 'color' ? settings.background.color : undefined,
         footer: `${date} · ${t.spinId}: ${result.spinId} · ${t.localCheck}`,
+      };
+      const img = await drawResultImage({
+        ...text, wheel: cv, font,
+        wheels: result.pairs ? multiRefs.slice(0, wheelsList.length).map((r) => r.current?.canvas()).filter((c): c is HTMLCanvasElement => !!c) : undefined,
+        backgroundImage: settings.background.kind === 'image' && bgUrl ? bgUrl : undefined,
       });
       const png = await toPng(img);
       const outcome = await saveBlob(png, `koleso-${result.spinId}-${kind}.png`, t.appName);
-      if (outcome === 'preview') setImgPreview(URL.createObjectURL(png));
+      if (outcome === 'preview') {
+        const handles = result.pairs ? multiRefs.slice(0, wheelsList.length).map((r) => r.current) : [wheel.current ?? multiRefs[0]?.current ?? null];
+        const wheels = handles.filter((h): h is WheelHandle => !!h).map((h) => h.snapshot());
+        const snap: ResultSnapshot = {
+          ...text, lang: settings.lang, fontId: settings.fontId, pointer: settings.pointer, wheels,
+          teams: text.teams, pairs: text.pairs, background: text.background,
+        };
+        setImgPreview({ url: URL.createObjectURL(png), link: resultUrl(location.href.split('#')[0]!, snap) });
+      }
     } finally { setImgBusy(false); }
   }, [result, settings.lang, settings.theme, settings.background, bgUrl, font, t, teamColors, multiRefs, wheelsList.length]);
 
@@ -636,11 +648,11 @@ export default function App() {
       )}
       {imgPreview && (
         <Modal title={t.imageSaveTitle} onClose={closePreview}>
-          <p className="muted small">{t.imageSaveHint}</p>
-          <img className="img-preview" src={imgPreview} alt={t.imageSaveTitle} />
+          <p className="muted small">{t.imageSaveHint(isIOS())}</p>
+          <img className="img-preview" src={imgPreview.url} alt={t.imageSaveTitle} />
           <div className="row-between">
-            <span />
-            <button className="btn" onClick={closePreview}>{t.close}</button>
+            <button className="btn ghost" onClick={closePreview}>{t.close}</button>
+            <button className="btn" onClick={() => openExternal(imgPreview.link)}>{isIOS() ? t.openInSafari : t.openInBrowser}</button>
           </div>
         </Modal>
       )}

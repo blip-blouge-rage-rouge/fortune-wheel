@@ -19,6 +19,8 @@ interface TgWebApp {
   /** Bot API 8.0+: акселерометр, м/с². */
   Accelerometer?: { isStarted: boolean; x: number; y: number; z: number; start: (p: { refresh_rate?: number }, cb?: (ok: boolean) => void) => void; stop: (cb?: (ok: boolean) => void) => void };
   onEvent?: (event: string, cb: () => void) => void;
+  /** Відкрити посилання в зовнішньому браузері; Mini App лишається відкритим. */
+  openLink?: (url: string, options?: { try_instant_view?: boolean }) => void;
   offEvent?: (event: string, cb: () => void) => void;
 }
 
@@ -107,4 +109,18 @@ export function startTelegramAccelerometer(onSample: (x: number, y: number, z: n
   tg.onEvent('accelerometerChanged', handler);
   acc.start({ refresh_rate: 50 });
   return () => { tg.offEvent?.('accelerometerChanged', handler); try { acc.stop(); } catch { /* вже зупинено */ } };
+}
+
+/** iPhone / iPad (у Telegram — за платформою, інакше — за браузером). */
+export function isIOS(): boolean {
+  const p = window.Telegram?.WebApp?.platform;
+  if (p) return p === 'ios';
+  return /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+/** Відкрити посилання поза Telegram (у Safari / браузері за замовчуванням). */
+export function openExternal(url: string): void {
+  const tg = window.Telegram?.WebApp;
+  if (tg?.openLink) { tg.openLink(url); return; }
+  window.open(url, '_blank', 'noopener');
 }
